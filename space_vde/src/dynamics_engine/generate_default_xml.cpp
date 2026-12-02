@@ -15,6 +15,12 @@
 #include <iostream>
 #include <string>
 
+/**
+ * @brief Entry point: resolves the target default.xml path and writes/verifies compiled-in factory defaults.
+ * @param argc Argument count (optional argv[1] overrides the output default.xml path).
+ * @param argv Argument vector.
+ * @return 0 on success (intact or restored), 1 if writing default.xml fails.
+ */
 int main(int argc, char** argv)
 {
 	using namespace space_docking::dynamics;

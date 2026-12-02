@@ -30,6 +30,16 @@ int main()
 	REQUIRE(state.version == kProtocolVersion);
 	REQUIRE(sizeof(StatePacket) == 1049);
 
+	HardwareCommandPacket hwCmd{};
+	REQUIRE(hwCmd.magic == kProtocolMagic);
+	REQUIRE(hwCmd.version == kProtocolVersion);
+	REQUIRE(sizeof(HardwareCommandPacket) == 105);
+
+	HardwareTelemetryPacket hwTel{};
+	REQUIRE(hwTel.magic == kProtocolMagic);
+	REQUIRE(hwTel.version == kProtocolVersion);
+	REQUIRE(sizeof(HardwareTelemetryPacket) == 225);
+
 	// Verify BSD-compatible UdpSocket loopback send/recv across non-blocking sockets
 	NetSystem::initialize();
 	UdpSocket rx;

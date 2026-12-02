@@ -227,26 +227,40 @@ private:
 	bool        m_recording = false;
 };
 
-// Drives offline playback transport (play, pause, seek, speed multiplier) and synthesizes replay snapshots.
+// Drives offline playback transport (play, pause, seek, speed multiplier) from a recorded trajectory CSV log.
 class ReplayPlayer {
 public:
-	bool   open(const std::string&) { m_time = 0.0; m_playing = false; return true; }
-	void   close()                  { m_playing = false; }
-	double duration() const         { return kDurationS; }
+	struct Frame {
+		double     timestampS = 0.0;
+		Vec3       chaserPosM{};
+		Quaternion chaserQuat{};
+		Vec3       targetPosM{};
+		Quaternion targetQuat{};
+		Vec3       relPosM{};
+		Vec3       relVelMS{};
+		Rpy        relEulerRad{};
+	};
+
+	bool   open(const std::string& csvPath);
+	void   close();
+	double duration() const         { return m_duration; }
 	double time() const             { return m_time; }
-	void   seek(double t)           { m_time = std::clamp(t, 0.0, kDurationS); }
-	void   play()                   { if (m_time >= kDurationS) m_time = 0.0; m_playing = true; }
+	void   seek(double t)           { m_time = std::clamp(t, 0.0, m_duration); }
+	void   play()                   { if (m_time >= m_duration) m_time = 0.0; m_playing = true; }
 	void   pause()                  { m_playing = false; }
 	bool   isPlaying() const        { return m_playing; }
 	void   setSpeed(double s)       { m_speed = s; }
 	double speed() const            { return m_speed; }
+	std::size_t frameCount() const  { return m_frames.size(); }
 	void   update(double dtS);
 	SimSnapshot snapshot(const RunConfig& cfg) const;
 
 private:
-	static constexpr double kDurationS = 90.0;
-	double m_time = 0.0, m_speed = 1.0;
-	bool   m_playing = false;
+	std::vector<Frame> m_frames;
+	double m_duration = 0.0;
+	double m_time     = 0.0;
+	double m_speed    = 1.0;
+	bool   m_playing  = false;
 };
 
 // Identifies which workspace(s) should switch from live UDP telemetry to offline replay data.

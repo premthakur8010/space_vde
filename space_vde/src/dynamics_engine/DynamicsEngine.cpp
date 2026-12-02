@@ -237,6 +237,18 @@ namespace space_docking::dynamics
 		m_latestGspFeedback = f;
 	}
 
+	// Returns latest load-cell force/torque and platform pose telemetry
+	const Telemetry& DynamicsEngine::getTelemetry() const noexcept
+	{
+		return m_currentTelemetry;
+	}
+
+	// Returns latest Ground Stewart Platform (GSP) leg lengths and pose feedback
+	const GspFeedback& DynamicsEngine::getGspFeedback() const noexcept
+	{
+		return m_latestGspFeedback;
+	}
+
 	// Returns read-only reference to the Chaser spacecraft dynamics object
 	const SpacecraftDynamics& DynamicsEngine::getChaser() const noexcept
 	{

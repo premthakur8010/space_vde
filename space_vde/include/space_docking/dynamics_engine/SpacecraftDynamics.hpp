@@ -64,10 +64,14 @@ namespace space_docking::dynamics
 		 */
 		BodyState move(const ForceTorque& w, double dt);
 
+		/// @brief Return the current canonical 6-DOF BodyState (pose, linear velocity, angular rate).
 		[[nodiscard]] const BodyState& getState() const noexcept;
+		/// @brief Overwrite the canonical 6-DOF BodyState (used during initialization or reset).
 		void setState(const BodyState& state) noexcept;
 
+		/// @brief Return configured spacecraft mass in kilograms.
 		[[nodiscard]] double getMass() const noexcept;
+		/// @brief Return configured 3x3 body-frame moment of inertia tensor in kg*m^2.
 		[[nodiscard]] const Matrix3& getInertia() const noexcept;
 
 	private:

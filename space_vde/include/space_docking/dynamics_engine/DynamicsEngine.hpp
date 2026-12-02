@@ -62,15 +62,28 @@ namespace space_docking::dynamics
 		 */
 		void setLoopTiming(double wallTimeS, double cyclePeriodUs) noexcept;
 
+		/// @brief Inject latest load-cell force/torque and platform pose telemetry from the Stewart platforms.
 		void setTelemetry(const Telemetry& t) noexcept;
+		/// @brief Inject guidance/thruster wrenches for Chaser [0] and Target [1].
 		void setNgcForces(const std::array<ForceTorque, 2>& f) noexcept;
+		/// @brief Inject measured Ground Stewart Platform (GSP) leg lengths and pose feedback.
 		void setGspFeedback(const GspFeedback& f) noexcept;
+		/// @brief Alias for setGspFeedback() for legacy callers.
 		void setGstFeedback(const GspFeedback& f) noexcept { setGspFeedback(f); }
 
+		/// @brief Return the active RunConfig loaded at initialization / updated mid-run.
 		[[nodiscard]] const RunConfig& getConfig() const noexcept { return m_config; }
+		/// @brief Return the latest load-cell force/torque and platform pose telemetry.
+		[[nodiscard]] const Telemetry& getTelemetry() const noexcept;
+		/// @brief Return the latest Ground Stewart Platform (GSP) leg lengths and pose feedback.
+		[[nodiscard]] const GspFeedback& getGspFeedback() const noexcept;
+		/// @brief Return read-only reference to the Chaser spacecraft dynamics propagator.
 		[[nodiscard]] const SpacecraftDynamics& getChaser() const noexcept;
+		/// @brief Return read-only reference to the Target spacecraft dynamics propagator.
 		[[nodiscard]] const SpacecraftDynamics& getTarget() const noexcept;
+		/// @brief Return the latest 14-element relative docking state (pose, velocity, quaternion rate).
 		[[nodiscard]] const RelativeState& getRelativeState() const noexcept;
+		/// @brief Return the latest computed 3D poses: [0] = Chaser, [1] = Target.
 		[[nodiscard]] const std::array<Pose, 2>& getPoses() const noexcept;
 
 		/**
@@ -78,9 +91,13 @@ namespace space_docking::dynamics
 		 */
 		void flushLogs() noexcept;
 
+		/// @brief Return mutable reference to the asynchronous CSV telemetry logger.
 		[[nodiscard]] CsvLogger& getCsvLogger() noexcept;
+		/// @brief Return read-only reference to the asynchronous CSV telemetry logger.
 		[[nodiscard]] const CsvLogger& getCsvLogger() const noexcept;
+		/// @brief Return total number of 1 ms physics steps executed.
 		[[nodiscard]] uint64_t getStepCount() const noexcept;
+		/// @brief Return elapsed simulation time in seconds.
 		[[nodiscard]] double getSimTime() const noexcept;
 
 	private:

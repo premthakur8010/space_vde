@@ -10,3 +10,5 @@ bin/
 compile_commands.json
 .clangd
 .vscode/
+imgui.ini
+*/imgui.ini

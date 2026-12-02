@@ -319,16 +319,12 @@ ToolbarAction drawToolbar(AppState& app, const ToolbarOptions& opt) {
 
 	if (!opt.replayMode) {
 		const bool isRunning = app.isSimRunning();
-		if (isRunning) {
-			if (toolbarButton("PAUSE SIM", true, color::kOrange)) {
-				app.pauseSimulation();
-			}
-		} else {
+		if (!isRunning) {
 			if (toolbarButton("START SIM", true, color::kAxisY)) {
 				app.startSimulation();
 			}
+			ImGui::SameLine();
 		}
-		ImGui::SameLine();
 		if (toolbarButton("RESET (T=0)")) {
 			app.resetSimulation();
 		}

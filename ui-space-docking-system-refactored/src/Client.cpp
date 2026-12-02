@@ -305,35 +305,168 @@ void ParameterRegistry::addCraft(const std::string& who, Ref<SpacecraftState> ge
 	addRpy(who + " Orientation", "deg", kDegPerRad, [get](const SimSnapshot& s) -> const Rpy& { return get(s).eciOrientationRad; });
 }
 
+namespace {
+Vec3 lerpVec3(const Vec3& a, const Vec3& b, double alpha) {
+	return {a.x + (b.x - a.x) * alpha, a.y + (b.y - a.y) * alpha, a.z + (b.z - a.z) * alpha};
+}
+
+Rpy lerpRpy(const Rpy& a, const Rpy& b, double alpha) {
+	return {a.roll + (b.roll - a.roll) * alpha, a.pitch + (b.pitch - a.pitch) * alpha, a.yaw + (b.yaw - a.yaw) * alpha};
+}
+
+Quaternion nlerpQuat(const Quaternion& a, const Quaternion& b, double alpha) {
+	double sign = (a.w * b.w + a.x * b.x + a.y * b.y + a.z * b.z) < 0.0 ? -1.0 : 1.0;
+	Quaternion q{
+		a.w + (sign * b.w - a.w) * alpha,
+		a.x + (sign * b.x - a.x) * alpha,
+		a.y + (sign * b.y - a.y) * alpha,
+		a.z + (sign * b.z - a.z) * alpha
+	};
+	const double norm = std::sqrt(q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z);
+	if (norm > 1e-12) {
+		q.w /= norm; q.x /= norm; q.y /= norm; q.z /= norm;
+	} else {
+		q = {1.0, 0.0, 0.0, 0.0};
+	}
+	return q;
+}
+
+Rpy quatToRpyRad(const Quaternion& q) {
+	const double sinr = 2.0 * (q.w * q.x + q.y * q.z);
+	const double cosr = 1.0 - 2.0 * (q.x * q.x + q.y * q.y);
+	const double sinp = std::clamp(2.0 * (q.w * q.y - q.z * q.x), -1.0, 1.0);
+	const double siny = 2.0 * (q.w * q.z + q.x * q.y);
+	const double cosy = 1.0 - 2.0 * (q.y * q.y + q.z * q.z);
+	return {std::atan2(sinr, cosr), std::asin(sinp), std::atan2(siny, cosy)};
+}
+} // namespace
+
+// Parses a recorded simulation_trajectory.csv file into memory for O(log N) interactive replay.
+bool ReplayPlayer::open(const std::string& csvPath) {
+	std::ifstream file(csvPath);
+	if (!file.is_open()) return false;
+
+	std::vector<Frame> parsed;
+	std::string line;
+	// Skip header row
+	if (!std::getline(file, line)) return false;
+
+	double cols[28] = {};
+	while (std::getline(file, line)) {
+		if (line.empty()) continue;
+		std::stringstream ss(line);
+		std::string cell;
+		int idx = 0;
+		bool ok = true;
+		while (idx < 25 && std::getline(ss, cell, ',')) {
+			try {
+				cols[idx++] = std::stod(cell);
+			} catch (...) {
+				ok = false;
+				break;
+			}
+		}
+		if (!ok || idx < 25) continue;
+
+		Frame f{};
+		f.timestampS = cols[0];
+		f.chaserPosM = {cols[2], cols[3], cols[4]};
+		f.chaserQuat = {cols[5], cols[6], cols[7], cols[8]};
+		f.targetPosM = {cols[9], cols[10], cols[11]};
+		f.targetQuat = {cols[12], cols[13], cols[14], cols[15]};
+		f.relPosM    = {cols[16], cols[17], cols[18]};
+		f.relVelMS   = {cols[19], cols[20], cols[21]};
+		// CSV stores rel_yaw_deg (22), rel_pitch_deg (23), rel_roll_deg (24)
+		f.relEulerRad = {cols[24] * units::kRadPerDeg, cols[23] * units::kRadPerDeg, cols[22] * units::kRadPerDeg};
+		parsed.push_back(f);
+	}
+
+	if (parsed.empty()) return false;
+
+	m_frames   = std::move(parsed);
+	m_duration = m_frames.back().timestampS;
+	m_time     = m_frames.front().timestampS;
+	m_playing  = false;
+	return true;
+}
+
+void ReplayPlayer::close() {
+	m_playing = false;
+	m_frames.clear();
+	m_duration = 0.0;
+	m_time     = 0.0;
+}
+
 // Advances the replay playhead by frameDtS scaled by playback speed, auto-pausing at the end of the run.
 void ReplayPlayer::update(double dtS) {
 	if (!m_playing) return;
-	m_time = std::min(m_time + dtS * m_speed, kDurationS);
-	if (m_time >= kDurationS) m_playing = false;
+	m_time = std::min(m_time + dtS * m_speed, m_duration);
+	if (m_time >= m_duration) m_playing = false;
 }
 
-// Evaluates a smooth demonstration trajectory at the current replay timestamp.
+// Evaluates the recorded trajectory at the current replay timestamp via binary search + linear interpolation.
 SimSnapshot ReplayPlayer::snapshot(const RunConfig& cfg) const {
-	const double t = 37.0 + 1.6 * m_time;
 	SimSnapshot s;
-	s.timeS = m_time;
-	s.vde.positionM      = {0.06 * std::sin(0.21 * t), 0.045 * std::sin(0.17 * t + 1.0), 0.375 + 0.20 * std::sin(0.11 * t)};
-	s.vde.orientationRad = {3.0 * units::kRadPerDeg * std::sin(0.31 * t),
-							2.5 * units::kRadPerDeg * std::sin(0.23 * t + 0.5),
-							7.0 * units::kRadPerDeg * std::sin(0.13 * t)};
+	s.timeS                         = m_time;
 	s.spacecraft.chaser.massKg      = cfg.chaserMassKg;
 	s.spacecraft.chaser.inertiaKgM2 = cfg.chaserInertiaKgM2;
 	s.spacecraft.target.massKg      = cfg.targetMassKg;
 	s.spacecraft.target.inertiaKgM2 = cfg.targetInertiaKgM2;
-	s.spacecraft.ngc.mode           = cfg.ngcMode;
-	s.spacecraft.ngc.failureCase    = "Replay";
+	s.spacecraft.ngc.mode           = "REPLAY (CSV)";
+	s.spacecraft.ngc.failureCase    = "None (replay)";
 	s.spacecraft.ngc.disturbancesOn = cfg.disturbancesOn;
 
-	// Synchronize synthetic replay trajectory across relative and spacecraft states
-	const double replayGap = 0.9 + 0.5 * std::sin(0.25 * m_time);
-	s.relative.pose.position = {-replayGap, s.vde.positionM.x, s.vde.positionM.y};
-	s.spacecraft.chaser.eciOrientationRad = s.vde.orientationRad;
-	s.spacecraft.target.eciOrientationRad = {0.0, 0.0, 0.0};
+	if (m_frames.empty()) return s;
+
+	// Locate bracketing frames in O(log N)
+	auto it = std::lower_bound(m_frames.begin(), m_frames.end(), m_time,
+	                           [](const Frame& f, double t) { return f.timestampS < t; });
+	Frame interp{};
+	if (it == m_frames.begin()) {
+		interp = m_frames.front();
+	} else if (it == m_frames.end()) {
+		interp = m_frames.back();
+	} else {
+		const Frame& b = *it;
+		const Frame& a = *(it - 1);
+		const double span  = b.timestampS - a.timestampS;
+		const double alpha = (span > 1e-12) ? std::clamp((m_time - a.timestampS) / span, 0.0, 1.0) : 0.0;
+		interp.timestampS  = m_time;
+		interp.chaserPosM  = lerpVec3(a.chaserPosM, b.chaserPosM, alpha);
+		interp.chaserQuat  = nlerpQuat(a.chaserQuat, b.chaserQuat, alpha);
+		interp.targetPosM  = lerpVec3(a.targetPosM, b.targetPosM, alpha);
+		interp.targetQuat  = nlerpQuat(a.targetQuat, b.targetQuat, alpha);
+		interp.relPosM     = lerpVec3(a.relPosM, b.relPosM, alpha);
+		interp.relVelMS    = lerpVec3(a.relVelMS, b.relVelMS, alpha);
+		interp.relEulerRad = lerpRpy(a.relEulerRad, b.relEulerRad, alpha);
+	}
+
+	s.relative.pose.position    = interp.relPosM;
+	s.relative.pose.orientation = interp.chaserQuat;
+	s.relative.velocity         = interp.relVelMS;
+
+	// Spacecraft view uses Target-centered relative position for Chaser and origin for Target
+	s.spacecraft.chaser.eciPositionM      = interp.relPosM;
+	s.spacecraft.chaser.linearRateMS      = interp.relVelMS;
+	s.spacecraft.chaser.eciVelocityMS     = interp.relVelMS;
+	s.spacecraft.chaser.eciOrientationRad = quatToRpyRad(interp.chaserQuat);
+	s.spacecraft.target.eciPositionM      = {0.0, 0.0, 0.0};
+	s.spacecraft.target.eciOrientationRad = quatToRpyRad(interp.targetQuat);
+
+	// Map recorded trajectory into VDE Stewart platform workspace (matching dynamics_engine_main.cpp)
+	const double vdeMaxZ = (interp.targetPosM.x > 0.0) ? interp.targetPosM.x : 0.650;
+	const double vdeRawZ = (interp.targetPosM.x > 0.0) ? interp.chaserPosM.x : (0.650 + interp.relPosM.x);
+	s.vde.positionM = {
+		std::clamp(interp.relPosM.y, -0.100, 0.100),
+		std::clamp(interp.relPosM.z, -0.100, 0.100),
+		std::clamp(vdeRawZ, 0.0, vdeMaxZ)
+	};
+	s.vde.linearRateMS = {interp.relVelMS.y, interp.relVelMS.z, interp.relVelMS.x};
+	s.vde.orientationRad = {
+		std::clamp(interp.relEulerRad.pitch, -0.087, 0.087),
+		std::clamp(interp.relEulerRad.yaw,   -0.087, 0.087),
+		std::clamp(interp.relEulerRad.roll,  -0.174, 0.174)
+	};
 	return s;
 }
 
