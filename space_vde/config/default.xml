@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Space Docking Simulation Configuration (VDE / Dynamics Engine)
+    
+    This configuration file sets up all physical properties, initial conditions,
+    hardware-in-the-loop (HIL) platform frame mappings, and output logging destinations
+    without requiring recompilation of C++ binaries.
+-->
+<simulationconfig>
+    <!-- ===================================================================== -->
+    <!-- Spacecraft Physical Properties & Initial Flight Conditions            -->
+    <!-- ===================================================================== -->
+    <spacecraft>
+        <!-- Chaser Spacecraft (Active Docking Vehicle) -->
+        <chaser>
+            <!-- Spacecraft dry/wet mass in kilograms (loaded dynamically via setup) -->
+            <masskg>50.0</masskg>
+
+            <!-- Principal moments of inertia in kg*m^2 (diagonal tensor [Ixx, Iyy, Izz]) -->
+            <inertia>
+                <ixx>5.0</ixx>
+                <iyy>5.0</iyy>
+                <izz>10.0</izz>
+            </inertia>
+
+            <!-- Initial position in millimetres (mm), expressed in the VDE base platform (B_sp = 0,0,0) reference frame -->
+            <!-- Chaser starts at 100 mm (0.10 m) above the base platform; Target is at 650 mm (550 mm docking stroke) -->
+            <initialposition>
+                <x>100.0</x>
+                <y>0.0</y>
+                <z>0.0</z>
+            </initialposition>
+
+            <!-- Initial linear velocity in m/s -->
+            <!-- Positive Vx represents closing approach velocity towards target -->
+            <initialvelocity>
+                <vx>0.05</vx>
+                <vy>0.0</vy>
+                <vz>0.0</vz>
+            </initialvelocity>
+
+            <!-- Initial angular velocity (spin rate) in rad/s about the Chaser body axes -->
+            <initialangularvelocity>
+                <wx>0.0</wx>
+                <wy>0.0</wy>
+                <wz>0.0</wz>
+            </initialangularvelocity>
+        </chaser>
+
+        <!-- Target Spacecraft (Passive / Station Vehicle) -->
+        <target>
+            <!-- Spacecraft mass in kilograms -->
+            <masskg>100.0</masskg>
+
+            <!-- Principal moments of inertia in kg*m^2 -->
+            <inertia>
+                <ixx>10.0</ixx>
+                <iyy>10.0</iyy>
+                <izz>20.0</izz>
+            </inertia>
+
+            <!-- Target position in mm relative to VDE base platform (B_sp = 0,0,0) -->
+            <!-- Placed at 650 mm (0.65 m) so initial separation from Chaser (100 mm) is 550 mm -->
+            <initialposition>
+                <x>650.0</x>
+                <y>0.0</y>
+                <z>0.0</z>
+            </initialposition>
+
+            <!-- Target initial linear velocity in m/s (station-keeping at 0 m/s) -->
+            <initialvelocity>
+                <vx>0.0</vx>
+                <vy>0.0</vy>
+                <vz>0.0</vz>
+            </initialvelocity>
+
+            <!-- Target initial angular velocity in rad/s about the Target body axes (0 = not spinning) -->
+            <initialangularvelocity>
+                <wx>0.0</wx>
+                <wy>0.0</wy>
+                <wz>0.0</wz>
+            </initialangularvelocity>
+        </target>
+    </spacecraft>
+
+    <!-- ===================================================================== -->
+    <!-- Hardware-in-the-Loop (HIL) Stewart Platform Mounting Mapping          -->
+    <!-- ===================================================================== -->
+    <platform>
+        <!-- 
+            Frame Mapping Mode:
+            - default: Chaser mounted on Ground Stewart Platform (GSP), 
+                       Target mounted on Flight Stewart Platform (FSP).
+            - flipped: Target mounted on Ground Stewart Platform (GSP), 
+                       Chaser mounted on Flight Stewart Platform (FSP).
+        -->
+        <framemapping>default</framemapping>
+    </platform>
+
+    <!-- ===================================================================== -->
+    <!-- UDP Network Endpoints (Dynamics Engine <-> Visualization Client)      -->
+    <!-- ===================================================================== -->
+    <network>
+        <!-- Destination IP address for UDP telemetry broadcast (e.g. 127.0.0.1 for local workstation) -->
+        <targethost>127.0.0.1</targethost>
+
+        <!-- UDP port on which Dynamics Engine receives RunConfigPacket from UI -->
+        <configport>5001</configport>
+
+        <!-- UDP port to which Dynamics Engine streams StatePacket telemetry to UI -->
+        <stateport>5002</stateport>
+
+        <!-- Hardware-in-the-Loop (HIL) VDE hardware / Hardware Emulator endpoints -->
+        <hardwareenabled>true</hardwareenabled>
+        <hardwarehost>127.0.0.1</hardwarehost>
+        <!-- UDP port on which VDE Hardware / Emulator receives HardwareCommandPacket (105 bytes) -->
+        <hardwarecommandport>5006</hardwarecommandport>
+        <!-- UDP port on which Dynamics Engine receives HardwareTelemetryPacket (225 bytes) -->
+        <hardwaretelemetryport>5005</hardwaretelemetryport>
+    </network>
+
+    <!-- ===================================================================== -->
+    <!-- Simulation Logging & Output Provision                                 -->
+    <!-- ===================================================================== -->
+    <!-- 
+        Configures where simulation state outputs (relative pose, velocities,
+        thruster forces, and timestamped telemetry) will be written.
+    -->
+    <logging>
+        <!-- Enable or disable disk logging (true / false) -->
+        <enabled>true</enabled>
+
+        <!-- Output directory where log files will be saved -->
+        <logdirectory>logs</logdirectory>
+
+        <!-- Primary output log file name for trajectory state recording -->
+        <logfilename>simulation_trajectory.csv</logfilename>
+
+        <!-- 
+            Logging decimation rate: 
+            Specifies how often output is recorded from the 1000 Hz physics loop.
+            1 = records every 1 ms (1000 Hz, every physics step); 10 = every 10 ms (100 Hz).
+        -->
+        <logdecimation>1</logdecimation>
+    </logging>
+</simulationconfig>
