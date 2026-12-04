@@ -333,12 +333,15 @@ ToolbarAction drawToolbar(AppState& app, const ToolbarOptions& opt) {
 			app.reloadXmlSimulation();
 		}
 		ImGui::SameLine();
+		if (toolbarButton("STORE RUN")) {
+			action = ToolbarAction::StoreRun;
+		}
+		ImGui::SameLine();
 	}
 
 	if (opt.showConfig)   { if (toolbarButton("EDIT XML")) action = ToolbarAction::InitialConfig; ImGui::SameLine(); }
 	if (opt.showReplay)   { if (toolbarButton("REPLAY")) action = ToolbarAction::Replay; ImGui::SameLine(); }
-	if (opt.showAnalysis) { if (toolbarButton("OPEN ANALYSIS")) action = ToolbarAction::OpenAnalysis; ImGui::SameLine(); }
-	if (toolbarButton("EXPORT DATA")) app.submit(ExportDataCmd{opt.exportPrefix});
+	if (opt.showAnalysis) { if (toolbarButton("OPEN ANALYSIS")) action = ToolbarAction::OpenAnalysis; }
 	const float rowY = ImGui::GetItemRectMin().y, rowH = ImGui::GetItemRectSize().y;
 
 	char clock[64];

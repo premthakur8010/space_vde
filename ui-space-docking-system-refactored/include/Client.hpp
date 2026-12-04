@@ -279,10 +279,9 @@ struct ReplayPauseCmd     {};
 struct ReplaySeekCmd      { double timeS = 0.0; };
 struct ReplaySetSpeedCmd  { double factor = 1.0; };
 struct ToggleRecordingCmd { ViewId view = ViewId::Vde; std::string fileTag; };
-struct ExportDataCmd      { std::string filePrefix; };
 
 using Command = std::variant<StartRunCmd, SimControlCmd, StartReplayCmd, StopReplayCmd, ReplayPlayCmd, ReplayPauseCmd,
-							 ReplaySeekCmd, ReplaySetSpeedCmd, ToggleRecordingCmd, ExportDataCmd>;
+							 ReplaySeekCmd, ReplaySetSpeedCmd, ToggleRecordingCmd>;
 
 // Read-only playback progress exposed to the replay transport bar.
 struct ReplayStatus {
@@ -319,7 +318,6 @@ public:
 	void submit(Command command) { m_pending.push_back(std::move(command)); }
 
 	void startSimulation()     { submit(SimControlCmd{net::SimCommand::Start}); }
-	void pauseSimulation()     { submit(SimControlCmd{net::SimCommand::Pause}); }
 	void resetSimulation()     { m_client.resetSequence(); submit(SimControlCmd{net::SimCommand::Reset}); }
 	void reloadXmlSimulation() { m_client.resetSequence(); submit(SimControlCmd{net::SimCommand::ReloadXml}); }
 	bool isSimRunning() const  { return m_live.isSimRunning; }

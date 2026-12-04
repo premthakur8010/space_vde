@@ -560,7 +560,6 @@ void AppState::apply(const Command& command) {
 			if (rec.isRecording()) rec.stop();
 			else rec.startRecording(c.fileTag + "_" + fileTimestamp() + ".mp4");
 		},
-		[&](const ExportDataCmd&) {},
 	}, command);
 }
 

@@ -652,9 +652,124 @@ private:
 };
 
 // Modal popup for choosing a target workspace (VDE, Spacecraft, or Both) and selecting a recorded CSV run file.
+// Resolves the Physics Engine's logs/ directory (sibling of config/simulation_config.xml).
+static std::filesystem::path resolveLogsDir() {
+	namespace fs = std::filesystem;
+	std::error_code ec;
+	const fs::path cfgPath(vde::resolveConfigPath("simulation_config.xml"));
+	if (cfgPath.has_parent_path() && cfgPath.parent_path().has_parent_path()) {
+		const fs::path logsDir = (cfgPath.parent_path().parent_path() / "logs").lexically_normal();
+		if (fs::is_directory(logsDir, ec)) return logsDir;
+		fs::create_directories(logsDir, ec);
+		if (fs::is_directory(logsDir, ec)) return logsDir;
+	}
+	return fs::path("logs");
+}
+
+// Modal popup allowing the operator to save the current simulation_trajectory.csv under a custom name.
+class StoreRunDialog {
+public:
+	void open() {
+		m_openRequested = true;
+		m_status.clear();
+		m_isError = false;
+	}
+
+	void draw() {
+		static constexpr const char* kTitle = "Store Run (Save CSV)";
+		if (m_openRequested) { ImGui::OpenPopup(kTitle); m_openRequested = false; }
+		const ImGuiViewport* vp = ImGui::GetMainViewport();
+		ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + vp->Size.x * 0.5f, vp->Pos.y + vp->Size.y * 0.5f), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+		ImGui::SetNextWindowSize(ImVec2(500.0f * ImGui::GetStyle().FontScaleDpi, 0.0f), ImGuiCond_Appearing);
+		if (!ImGui::BeginPopupModal(kTitle, nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
+
+		sectionHeader("Save Recorded Trajectory");
+		ImGui::TextWrapped("Enter a name for this run's CSV file. It will be stored in the logs folder and available in REPLAY:");
+		ImGui::Spacing();
+		ImGui::SetNextItemWidth(-1);
+		const bool submitted = ImGui::InputTextWithHint("##runName", "e.g. docking_run_01", m_nameBuf, sizeof(m_nameBuf), ImGuiInputTextFlags_EnterReturnsTrue);
+
+		if (!m_status.empty()) {
+			ImGui::Spacing();
+			ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(m_isError ? color::kOrange : color::kAxisY), "%s", m_status.c_str());
+		}
+
+		ImGui::Spacing(); ImGui::Separator();
+		const float bw = 130.0f * ImGui::GetStyle().FontScaleDpi;
+		ImGui::SetCursorPosX(ImGui::GetWindowContentRegionMax().x - bw * 2 - ImGui::GetStyle().ItemSpacing.x);
+		if (ImGui::Button("CLOSE", ImVec2(bw, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+		ImGui::SameLine();
+
+		const bool hasName = (m_nameBuf[0] != '\0');
+		ImGui::BeginDisabled(!hasName);
+		if (primaryButton("SAVE CSV", ImVec2(bw, 0)) || (submitted && hasName)) {
+			saveCurrentRun();
+		}
+		ImGui::EndDisabled();
+		ImGui::EndPopup();
+	}
+
+private:
+	void saveCurrentRun() {
+		namespace fs = std::filesystem;
+		std::string name(m_nameBuf);
+		// Trim whitespace and replace unsafe path characters
+		while (!name.empty() && (name.front() == ' ' || name.front() == '\t')) name.erase(name.begin());
+		while (!name.empty() && (name.back() == ' ' || name.back() == '\t')) name.pop_back();
+		for (char& c : name) {
+			if (c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') c = '_';
+		}
+		if (name.empty()) {
+			m_status = "Please enter a valid file name.";
+			m_isError = true;
+			return;
+		}
+		if (name.size() < 4 || name.substr(name.size() - 4) != ".csv") name += ".csv";
+
+		const fs::path logsDir = resolveLogsDir();
+		const fs::path srcPath = logsDir / "simulation_trajectory.csv";
+		const fs::path dstPath = logsDir / name;
+
+		std::error_code ec;
+		if (!fs::is_regular_file(srcPath, ec)) {
+			m_status = "No active trajectory CSV found yet. Start a run first.";
+			m_isError = true;
+			return;
+		}
+
+		// Verify the source CSV has at least one recorded data row beyond the header
+		{
+			std::ifstream check(srcPath);
+			std::string header, firstRow;
+			if (!std::getline(check, header) || !std::getline(check, firstRow) || firstRow.empty()) {
+				m_status = "Current trajectory CSV has 0 data rows. Click START SIM first.";
+				m_isError = true;
+				return;
+			}
+		}
+
+		fs::copy_file(srcPath, dstPath, fs::copy_options::overwrite_existing, ec);
+		if (ec) {
+			m_status = "Failed to save CSV: " + ec.message();
+			m_isError = true;
+			return;
+		}
+		m_status = "Saved: " + dstPath.filename().string() + " (ready in REPLAY)";
+		m_isError = false;
+	}
+
+	char        m_nameBuf[128] = {};
+	std::string m_status;
+	bool        m_isError       = false;
+	bool        m_openRequested = false;
+};
+
 class ReplayDialog {
 public:
-	void open() { m_openRequested = true; }
+	void open() {
+		m_openRequested = true;
+		refreshSavedRuns();
+	}
 
 	void draw(AppState& app) {
 		static constexpr const char* kTitle = "Replay a run";
@@ -671,7 +786,22 @@ public:
 		ImGui::RadioButton("Both views", &target, (int)ReplayTarget::Both);
 		m_target = (ReplayTarget)target;
 
-		sectionHeader("Step 2 · Run data file (CSV)");
+		sectionHeader("Step 2 · Saved runs in logs/ (click to select)");
+		ImGui::BeginChild("##savedRunsList", ImVec2(-1, 130.0f * ImGui::GetStyle().FontScaleDpi), ImGuiChildFlags_Borders);
+		if (m_savedRuns.empty()) {
+			mutedText("No .csv files found in logs/. Run a simulation and click STORE RUN, or use Browse below.");
+		} else {
+			for (const auto& entry : m_savedRuns) {
+				const bool selected = (m_path == entry.fullPath);
+				if (ImGui::Selectable(entry.label.c_str(), selected)) {
+					m_path = entry.fullPath;
+					std::snprintf(m_pathInput, sizeof(m_pathInput), "%s", m_path.c_str());
+				}
+			}
+		}
+		ImGui::EndChild();
+
+		sectionHeader("Or choose any CSV file");
 #ifdef _WIN32
 		const float browseW = ImGui::CalcTextSize("Browse…").x + ImGui::GetStyle().FramePadding.x * 2;
 		ImGui::BeginGroup();
@@ -711,10 +841,34 @@ public:
 	}
 
 private:
-	ReplayTarget m_target = ReplayTarget::Both;
-	std::string  m_path;
-	char         m_pathInput[512] = {};
-	bool         m_openRequested = false;
+	struct SavedRunEntry {
+		std::string label;
+		std::string fullPath;
+	};
+
+	void refreshSavedRuns() {
+		namespace fs = std::filesystem;
+		m_savedRuns.clear();
+		std::error_code ec;
+		const fs::path logsDir = resolveLogsDir();
+		if (!fs::is_directory(logsDir, ec)) return;
+
+		for (const auto& item : fs::directory_iterator(logsDir, ec)) {
+			if (!item.is_regular_file(ec)) continue;
+			const fs::path p = item.path();
+			if (p.extension() == ".csv") {
+				m_savedRuns.push_back({p.filename().string(), p.lexically_normal().string()});
+			}
+		}
+		std::sort(m_savedRuns.begin(), m_savedRuns.end(),
+		          [](const SavedRunEntry& a, const SavedRunEntry& b) { return a.label < b.label; });
+	}
+
+	ReplayTarget               m_target = ReplayTarget::Both;
+	std::string                m_path;
+	char                       m_pathInput[512] = {};
+	std::vector<SavedRunEntry> m_savedRuns;
+	bool                       m_openRequested = false;
 };
 
 // Renders the bottom overlay transport bar (Play, Pause, timeline scrubber, speed selector, Exit) inside active replay views.
@@ -927,6 +1081,7 @@ struct MainUi::Impl {
 	SpacecraftWindow spacecraft;
 	AnalysisWindow   analysis;
 	ConfigXmlDialog  configDialog;
+	StoreRunDialog   storeRunDialog;
 	ReplayDialog     replayDialog;
 	std::string      osTitle = names::kVdeWindow;
 
@@ -984,10 +1139,12 @@ void MainUi::frame() {
 	case ToolbarAction::OpenAnalysis:  m.analysis.open(); break;
 	case ToolbarAction::Replay:        m.replayDialog.open(); break;
 	case ToolbarAction::InitialConfig: m.configDialog.open(m.app); break;
+	case ToolbarAction::StoreRun:      m.storeRunDialog.open(); break;
 	case ToolbarAction::None:          break;
 	}
 	m.analysis.draw();
 	m.configDialog.draw(m.app);
+	m.storeRunDialog.draw();
 	m.replayDialog.draw(m.app);
 
 	if (m.vde.focused()) m.osTitle = names::kVdeWindow;
