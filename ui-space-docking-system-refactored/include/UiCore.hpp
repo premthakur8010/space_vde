@@ -107,8 +107,6 @@ enum class ToolbarAction { None, OpenAnalysis, Replay, InitialConfig, StoreRun }
 // Per-workspace configuration passed into drawToolbar().
 struct ToolbarOptions {
 	ViewId      view         = ViewId::Vde;
-	const char* recordTag    = "view";
-	const char* exportPrefix = "run";
 	bool        showAnalysis = false;
 	bool        showReplay   = false;
 	bool        showConfig   = false;
@@ -124,20 +122,18 @@ ToolbarAction drawToolbar(AppState& app, const ToolbarOptions& opt);
 class SceneView {
 public:
 	explicit SceneView(std::unique_ptr<render::IScene> scene);
-	void draw(const SimSnapshot& snapshot, bool& popped, Recorder* recorder,
+	void draw(const SimSnapshot& snapshot, bool& popped,
 			  const std::function<void()>& bottomBar = {});
 
 private:
 	void handleInput(ImVec2 size);
 	void drawLabels(ImVec2 origin, ImVec2 size, const glm::mat4& viewProj);
 	void drawHint(ImVec2 bottomLeft);
-	void pushRecorderFrame(Recorder* recorder);
 
 	std::unique_ptr<render::IScene>  m_scene;
 	std::unique_ptr<render::Painter> m_painter;
 	render::Framebuffer              m_fbo;
 	render::OrbitCamera              m_camera;
-	std::vector<std::uint8_t>        m_pixels;
 	bool                             m_darkBackground = false;
 };
 

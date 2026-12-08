@@ -353,7 +353,8 @@ int main(int argc, char** argv)
 	// Register OS signal handler for graceful shutdown on Ctrl+C (SIGINT)
 	std::signal(SIGINT, signalHandler);
 
-	bool isSimRunning = autoStart;
+	using SimRunState = space_docking::network::vde_net::SimRunState;
+	SimRunState runState = autoStart ? SimRunState::Running : SimRunState::Ready;
 	uint64_t stepCount = 0;
 	uint64_t tickCount = 0;
 	uint64_t hwCmdSeq = 0;
@@ -375,13 +376,13 @@ int main(int argc, char** argv)
 
 	std::cout << "Starting 1 ms cyclic simulation loop with UDP streaming to "
 	          << targetHost << ":" << statePort << " (125 Hz)." << std::endl;
-	if (isSimRunning)
+	if (runState == SimRunState::Running)
 	{
 		std::cout << "Simulation AUTO-STARTED (1000 Hz physics). Press Ctrl+C to terminate." << std::endl;
 	}
 	else
 	{
-		std::cout << "Simulation INITIALIZED & PAUSED at T=0.0s. Waiting for START command from UI (press Ctrl+C to terminate)..." << std::endl;
+		std::cout << "Simulation INITIALIZED & READY at T=0.0s. Waiting for START command from UI (press Ctrl+C to terminate)..." << std::endl;
 	}
 
 	// 1 ms loop timing verification: measured period of every running cycle is written to the CSV
@@ -429,20 +430,53 @@ int main(int argc, char** argv)
 				const auto cmd = static_cast<space_docking::network::vde_net::SimCommand>(cfgPkt.simCommand);
 				if (cmd == space_docking::network::vde_net::SimCommand::Start)
 				{
-					isSimRunning = true;
+					if (runState == SimRunState::Stopped)
+					{
+						// Stopped runs cannot be resumed; start a fresh run from T=0.0s.
+						stepCount = 0;
+						runWallStart.reset();
+						latestRawMoving = {};
+						latestRawOverhead = {};
+						engine.setTelemetry({});
+						engine.initialize(config);
+						if (hwEnabled && hwCommandSender.isValid())
+						{
+							const auto resetCmd = buildHardwareCommand(
+								++hwCmdSeq,
+								0.0,
+								space_docking::network::vde_net::HardwareCommandMode::RESET_HOME,
+								engine.getRelativeState());
+							hwCommandSender.sendTo(&resetCmd, sizeof(resetCmd), hwHost.c_str(), hwCmdPort);
+						}
+					}
+					runState = SimRunState::Running;
 					SD_LOG_INFO("Received START command from UI (simulation running at 1000 Hz)");
 					std::cout << "[SIM CONTROL] START command received: simulation RUNNING at 1000 Hz." << std::endl;
 				}
-				else if (cmd == space_docking::network::vde_net::SimCommand::Pause)
+				else if (cmd == space_docking::network::vde_net::SimCommand::Stop)
 				{
-					isSimRunning = false;
-					SD_LOG_INFO("Received PAUSE command from UI");
-					std::cout << "[SIM CONTROL] PAUSE command received: simulation PAUSED at T=" << (stepCount * dt) << "s." << std::endl;
+					if (runState == SimRunState::Running)
+					{
+						runState = SimRunState::Stopped;
+						engine.flushLogs();
+						if (hwEnabled && hwCommandSender.isValid())
+						{
+							const auto stopCmd = buildHardwareCommand(
+								++hwCmdSeq,
+								stepCount * dt,
+								space_docking::network::vde_net::HardwareCommandMode::STOP_HOLD,
+								engine.getRelativeState());
+							hwCommandSender.sendTo(&stopCmd, sizeof(stopCmd), hwHost.c_str(), hwCmdPort);
+						}
+						SD_LOG_INFO("Received STOP command from UI: simulation stopped and CSV flushed at T=" << (stepCount * dt) << "s");
+						std::cout << "[SIM CONTROL] STOP command received: simulation STOPPED and CSV flushed at T=" << (stepCount * dt) << "s." << std::endl;
+					}
 				}
 				else if (cmd == space_docking::network::vde_net::SimCommand::Reset)
 				{
-					isSimRunning = false;
+					runState = SimRunState::Ready;
 					stepCount = 0;
+					runWallStart.reset();
 					latestRawMoving = {};
 					latestRawOverhead = {};
 					engine.setTelemetry({});
@@ -456,13 +490,14 @@ int main(int argc, char** argv)
 							engine.getRelativeState());
 						hwCommandSender.sendTo(&resetCmd, sizeof(resetCmd), hwHost.c_str(), hwCmdPort);
 					}
-					SD_LOG_INFO("Received RESET command from UI: Reinitialized at T=0.0s (Paused)");
-					std::cout << "[SIM CONTROL] RESET command received: simulation reset to initial conditions at T=0.0s (PAUSED)." << std::endl;
+					SD_LOG_INFO("Received RESET command from UI: Reinitialized at T=0.0s (Ready)");
+					std::cout << "[SIM CONTROL] RESET command received: simulation reset to initial conditions at T=0.0s (READY)." << std::endl;
 				}
 				else if (cmd == space_docking::network::vde_net::SimCommand::ReloadXml)
 				{
-					isSimRunning = false;
+					runState = SimRunState::Ready;
 					stepCount = 0;
+					runWallStart.reset();
 					if (space_docking::dynamics::default_config::ensureDefaultConfigNextTo(configPath) ==
 					    space_docking::dynamics::default_config::DefaultFileStatus::RestoredTampered)
 					{
@@ -481,7 +516,7 @@ int main(int argc, char** argv)
 						engine.initialize(config);
 						SD_LOG_INFO("Reloaded XML configuration from " << configPath << " and reset simulation");
 						std::cout << "[SIM CONTROL] Reloaded XML from " << configPath
-						          << " and reset to initial conditions at T=0.0s (PAUSED)." << std::endl;
+						          << " and reset to initial conditions at T=0.0s (READY)." << std::endl;
 					}
 					else
 					{
@@ -556,7 +591,7 @@ int main(int argc, char** argv)
 		// ---------------------------------------------------------------------
 		// Integrates Chaser and Target equations of motion via Symplectic Euler, resolves kinematics,
 		// computes relative state vector Y, and buffers CSV telemetry.
-		if (isSimRunning)
+		if (runState == SimRunState::Running)
 		{
 			// Wall-clock reference restarts with each fresh run (T=0 after START/RESET/ReloadXml)
 			if (stepCount == 0 || !runWallStart)
@@ -565,7 +600,7 @@ int main(int argc, char** argv)
 			}
 			const double wallTimeS = std::chrono::duration<double>(tickStart - *runWallStart).count();
 
-			// The first cycle after a start/resume has no meaningful period (it spans the pause)
+			// The first cycle after a start has no meaningful period (it spans the idle interval)
 			const double loggedPeriodUs = (stepCount == 0) ? 0.0 : cyclePeriodUs;
 			engine.setLoopTiming(wallTimeS, loggedPeriodUs);
 			engine.step(dt);
@@ -590,10 +625,13 @@ int main(int argc, char** argv)
 		// ---------------------------------------------------------------------
 		if (hwEnabled && hwCommandSender.isValid() && (tickCount % 2 == 0))
 		{
+			const auto hwMode = (runState == SimRunState::Stopped)
+			    ? space_docking::network::vde_net::HardwareCommandMode::STOP_HOLD
+			    : space_docking::network::vde_net::HardwareCommandMode::TRACK_POSE;
 			const auto hwCmd = buildHardwareCommand(
 				++hwCmdSeq,
 				stepCount * dt,
-				space_docking::network::vde_net::HardwareCommandMode::TRACK_POSE,
+				hwMode,
 				engine.getRelativeState());
 			hwCommandSender.sendTo(&hwCmd, sizeof(hwCmd), hwHost.c_str(), hwCmdPort);
 		}
@@ -603,7 +641,7 @@ int main(int argc, char** argv)
 		// ---------------------------------------------------------------------
 		// Physics runs at 1000 Hz, but UI rendering runs at 120-125 Hz.
 		// Broadcasting every 8th cyclic tick (1000 / 8 = 125 Hz) provides silky-smooth
-		// visual updates even when physics is paused (streaming static initial pose).
+		// visual updates even when physics is idle or stopped.
 		if (tickCount % 8 == 0)
 		{
 			space_docking::network::vde_net::StatePacket pkt{};
@@ -611,8 +649,7 @@ int main(int argc, char** argv)
 			pkt.version = space_docking::network::vde_net::kProtocolVersion;
 			pkt.sequence = stepCount;
 			pkt.timeS = stepCount * dt;
-			pkt.simRunState = isSimRunning ? static_cast<std::uint8_t>(space_docking::network::vde_net::SimRunState::Running)
-			                               : static_cast<std::uint8_t>(space_docking::network::vde_net::SimRunState::Paused);
+			pkt.simRunState = static_cast<std::uint8_t>(runState);
 
 			// 3a. Relative State Vector (r_rel, v_rel, q_rel, qDot_rel)
 			const auto& rel = engine.getRelativeState();
@@ -708,7 +745,7 @@ int main(int argc, char** argv)
 		// ---------------------------------------------------------------------
 		// Step 4: Periodic Console Diagnostics (every 500 ms = 500 steps)
 		// ---------------------------------------------------------------------
-		if (isSimRunning && (stepCount % 500 == 0))
+		if (runState == SimRunState::Running && (stepCount % 500 == 0))
 		{
 			const auto& rel = engine.getRelativeState();
 			const auto euler = rel.toEuler();

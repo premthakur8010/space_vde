@@ -98,11 +98,12 @@ struct SpacecraftBundle {
 
 // Complete time-stamped telemetry snapshot consumed by 3D scenes, value panels, and live plots.
 struct SimSnapshot {
-	double           timeS = 0.0;
-	bool             isSimRunning = false;
-	RelativeState    relative;
-	VdeState         vde;
-	SpacecraftBundle spacecraft;
+	double                                       timeS = 0.0;
+	bool                                         isSimRunning = false;
+	space_docking::network::vde_net::SimRunState simRunState  = space_docking::network::vde_net::SimRunState::Ready;
+	RelativeState                                relative;
+	VdeState                                     vde;
+	SpacecraftBundle                             spacecraft;
 };
 
 // Safe travel and angular workspace envelope of the VDE hexapod platform (stored in metres and radians).
@@ -182,7 +183,7 @@ private:
 };
 
 // ============================================================================
-// Plottable Parameters, Video Recorder, Replay Player & AppState
+// Plottable Parameters, Replay Player & AppState
 // ============================================================================
 
 // Metadata for a single scalar telemetry channel available in graph dropdown menus.
@@ -211,20 +212,6 @@ private:
 	std::vector<ParameterInfo>                   m_params;
 	std::vector<Getter>                          m_getters;
 	std::unordered_map<std::string, std::size_t> m_index;
-};
-
-// Tracks viewport video-recording state and receives RGBA framebuffers when active encoding is enabled.
-class Recorder {
-public:
-	void startRecording(const std::string& path) { m_path = path; m_recording = true; }
-	void stop()                                  { m_recording = false; }
-	bool isRecording() const                     { return m_recording; }
-	bool wantsFrames() const                     { return false; }
-	void pushFrame(const std::uint8_t*, int, int) {}
-
-private:
-	std::string m_path;
-	bool        m_recording = false;
 };
 
 // Drives offline playback transport (play, pause, seek, speed multiplier) from a recorded trajectory CSV log.
@@ -278,10 +265,9 @@ struct ReplayPlayCmd      {};
 struct ReplayPauseCmd     {};
 struct ReplaySeekCmd      { double timeS = 0.0; };
 struct ReplaySetSpeedCmd  { double factor = 1.0; };
-struct ToggleRecordingCmd { ViewId view = ViewId::Vde; std::string fileTag; };
 
 using Command = std::variant<StartRunCmd, SimControlCmd, StartReplayCmd, StopReplayCmd, ReplayPlayCmd, ReplayPauseCmd,
-							 ReplaySeekCmd, ReplaySetSpeedCmd, ToggleRecordingCmd>;
+							 ReplaySeekCmd, ReplaySetSpeedCmd>;
 
 // Read-only playback progress exposed to the replay transport bar.
 struct ReplayStatus {
@@ -317,10 +303,16 @@ public:
 	// Enqueues a UI action to be executed at the start of the next update() tick.
 	void submit(Command command) { m_pending.push_back(std::move(command)); }
 
-	void startSimulation()     { submit(SimControlCmd{net::SimCommand::Start}); }
-	void resetSimulation()     { m_client.resetSequence(); submit(SimControlCmd{net::SimCommand::Reset}); }
-	void reloadXmlSimulation() { m_client.resetSequence(); submit(SimControlCmd{net::SimCommand::ReloadXml}); }
-	bool isSimRunning() const  { return m_live.isSimRunning; }
+	void startSimulation() {
+		if (isSimStopped()) m_client.resetSequence();
+		submit(SimControlCmd{net::SimCommand::Start});
+	}
+	void stopSimulation()            { submit(SimControlCmd{net::SimCommand::Stop}); }
+	void resetSimulation()           { m_client.resetSequence(); submit(SimControlCmd{net::SimCommand::Reset}); }
+	void reloadXmlSimulation()       { m_client.resetSequence(); submit(SimControlCmd{net::SimCommand::ReloadXml}); }
+	net::SimRunState simRunState() const { return m_live.simRunState; }
+	bool isSimRunning() const        { return m_live.simRunState == net::SimRunState::Running; }
+	bool isSimStopped() const        { return m_live.simRunState == net::SimRunState::Stopped; }
 
 	const RunConfig&         runConfig() const   { return m_runConfig; }
 	const VdeLimits&         vdeLimits() const   { return m_runConfig.vdeLimits; }
@@ -329,9 +321,6 @@ public:
 
 	std::string configSourceName() const { return "simulation_config.xml"; }
 	std::string loadConfigXml() const;
-
-	Recorder& recorder(ViewId view)       { return view == ViewId::Vde ? m_vdeRecorder : m_scRecorder; }
-	bool      isRecording(ViewId v) const { return (v == ViewId::Vde ? m_vdeRecorder : m_scRecorder).isRecording(); }
 
 	// Routes either the live UDP snapshot or the replay snapshot to each workspace depending on ReplayTarget.
 	const SimSnapshot& vdeSnapshot() const        { return replayOnVde() ? m_replay : m_live; }
@@ -352,7 +341,6 @@ private:
 	ClientStats          m_clientStats;
 	ParameterRegistry    m_parameters;
 	ReplayPlayer         m_replayPlayer;
-	Recorder             m_vdeRecorder, m_scRecorder;
 	std::vector<Command> m_pending;
 
 	SimSnapshot  m_live, m_replay;

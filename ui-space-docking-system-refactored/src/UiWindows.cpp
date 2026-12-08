@@ -885,12 +885,11 @@ void drawReplayBar(AppState& app) {
 	std::string file = fileNameOf(app.replayFile());
 	if (file.size() > 32) file = file.substr(0, 29) + "…";
 	const float speedW = ImGui::CalcTextSize("0.5x").x + ImGui::GetFrameHeight() + st.FramePadding.x * 2;
-	const float exitW  = ImGui::CalcTextSize("EXIT REPLAY").x + st.FramePadding.x * 2;
 	ImGui::PushFont(fonts().mono, 0.0f);
 	const float timeW = ImGui::CalcTextSize(timeText).x;
 	ImGui::PopFont();
 	const float sliderW = ImGui::GetContentRegionAvail().x -
-						  (timeW + speedW + ImGui::CalcTextSize(file.c_str()).x + exitW + st.ItemSpacing.x * 4 + st.WindowPadding.x * 2);
+						  (timeW + speedW + ImGui::CalcTextSize(file.c_str()).x + st.ItemSpacing.x * 3 + st.WindowPadding.x * 2);
 
 	float t = (float)r.timeS;
 	ImGui::SetNextItemWidth(sliderW > 80.0f ? sliderW : 80.0f);
@@ -910,8 +909,6 @@ void drawReplayBar(AppState& app) {
 	}
 	ImGui::SameLine(); ImGui::AlignTextToFramePadding();
 	ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(color::kMuted), "%s", file.c_str());
-	ImGui::SameLine();
-	if (primaryButton("EXIT REPLAY")) app.submit(StopReplayCmd{});
 }
 
 // ============================================================================
@@ -930,7 +927,7 @@ public:
 		const bool visible = ImGui::Begin(names::kVdeWindow);
 		m_focused = visible && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows | ImGuiFocusedFlags_DockHierarchy);
 		if (visible) {
-			ToolbarOptions opt{ViewId::Vde, "vde_view", "run", true, true, true, m_app.replayOnVde(), m_app.vdeSnapshot().timeS};
+			ToolbarOptions opt{ViewId::Vde, true, true, true, m_app.replayOnVde(), m_app.vdeSnapshot().timeS};
 			action = drawToolbar(m_app, opt);
 		}
 		DockLayout::submitInner(DockLayout::vdeDockspaceId(), visible);
@@ -947,8 +944,7 @@ public:
 						[&] { drawVdeValuesPanel(s, lim, m_panelPopped); });
 
 		const SimSnapshot& snap = m_app.vdeSnapshot();
-		Recorder* rec = &m_app.recorder(ViewId::Vde);
-		auto body = [&] { m_scene.draw(snap, m_viewPopped, rec, replayBar); };
+		auto body = [&] { m_scene.draw(snap, m_viewPopped, replayBar); };
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
 		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
 		if (ImGui::Begin(names::kVdeView, nullptr, flags)) {
@@ -987,7 +983,7 @@ public:
 		const bool visible = ImGui::Begin(names::kSpacecraftWindow);
 		m_focused = visible && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows | ImGuiFocusedFlags_DockHierarchy);
 		if (visible) {
-			ToolbarOptions opt{ViewId::Spacecraft, "spacecraft_view", "spacecraft_run", true, true, true,
+			ToolbarOptions opt{ViewId::Spacecraft, true, true, true,
 							   m_app.replayOnSpacecraft(), m_app.spacecraftSnapshot().timeS};
 			action = drawToolbar(m_app, opt);
 		}
@@ -1004,8 +1000,7 @@ public:
 						[&] { drawSpacecraftValuesPanel(sc, m_panel); });
 
 		const SimSnapshot& snap = m_app.spacecraftSnapshot();
-		Recorder* rec = &m_app.recorder(ViewId::Spacecraft);
-		auto body = [&] { m_scene.draw(snap, m_viewPopped, rec, replayBar); };
+		auto body = [&] { m_scene.draw(snap, m_viewPopped, replayBar); };
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
 		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
 		if (ImGui::Begin(names::kScView, nullptr, flags)) {

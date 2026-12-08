@@ -141,7 +141,8 @@ std::uintptr_t openUdpNonBlocking() {
 SimSnapshot unpackState(const net::StatePacket& p) {
 	SimSnapshot s;
 	s.timeS                         = p.timeS;
-	s.isSimRunning                  = (p.simRunState != 0);
+	s.simRunState                   = static_cast<net::SimRunState>(p.simRunState);
+	s.isSimRunning                  = (s.simRunState == net::SimRunState::Running);
 	s.relative                      = p.relative;
 	s.vde                           = p.vde;
 	s.spacecraft.chaser             = p.chaser;
@@ -555,11 +556,6 @@ void AppState::apply(const Command& command) {
 		[&](const ReplayPauseCmd&)           { if (m_replayActive) m_replayPlayer.pause(); },
 		[&](const ReplaySeekCmd& c)          { if (m_replayActive) { m_replayPlayer.seek(c.timeS); m_replay = m_replayPlayer.snapshot(m_runConfig); } },
 		[&](const ReplaySetSpeedCmd& c)      { if (m_replayActive) m_replayPlayer.setSpeed(c.factor); },
-		[&](const ToggleRecordingCmd& c) {
-			Recorder& rec = recorder(c.view);
-			if (rec.isRecording()) rec.stop();
-			else rec.startRecording(c.fileTag + "_" + fileTimestamp() + ".mp4");
-		},
 	}, command);
 }
 

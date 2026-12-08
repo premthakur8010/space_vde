@@ -317,9 +317,23 @@ ToolbarAction drawToolbar(AppState& app, const ToolbarOptions& opt) {
 	ToolbarAction action = ToolbarAction::None;
 	ImGui::Dummy(ImVec2(0, 2));
 
-	if (!opt.replayMode) {
+	if (opt.replayMode) {
+		if (toolbarButton("EXIT REPLAY", true, color::kRecordRed)) {
+			app.submit(StopReplayCmd{});
+		}
+		if (ImGui::IsItemHovered()) {
+			ImGui::SetTooltip("Exit replay mode and return to live simulation");
+		}
+		ImGui::SameLine();
+	} else {
 		const bool isRunning = app.isSimRunning();
-		if (!isRunning) {
+		const bool isStopped = app.isSimStopped();
+		if (isRunning) {
+			if (toolbarButton("STOP SIM", true, color::kRecordRed)) {
+				app.stopSimulation();
+			}
+			ImGui::SameLine();
+		} else {
 			if (toolbarButton("START SIM", true, color::kAxisY)) {
 				app.startSimulation();
 			}
@@ -333,8 +347,15 @@ ToolbarAction drawToolbar(AppState& app, const ToolbarOptions& opt) {
 			app.reloadXmlSimulation();
 		}
 		ImGui::SameLine();
+		ImGui::BeginDisabled(!isStopped);
 		if (toolbarButton("STORE RUN")) {
 			action = ToolbarAction::StoreRun;
+		}
+		ImGui::EndDisabled();
+		if (!isStopped && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+			ImGui::SetTooltip("%s", isRunning
+				? "Click STOP SIM first to flush and save this run's CSV."
+				: "Start and stop a simulation run first to save its CSV.");
 		}
 		ImGui::SameLine();
 	}
@@ -348,7 +369,8 @@ ToolbarAction drawToolbar(AppState& app, const ToolbarOptions& opt) {
 	std::snprintf(clock, sizeof(clock), "T+ %s · %.0f Hz", formatSimTime(opt.timeS).c_str(), kUiRateHz);
 	const char* status = opt.replayMode ? "REPLAY MODE"
 	                     : (!app.clientStats().hasState ? "Status: WAITING FOR ENGINE"
-	                     : (app.isSimRunning() ? "Status: LIVE (RUNNING)" : "Status: READY (PAUSED)"));
+	                     : (app.isSimRunning() ? "Status: LIVE (RUNNING)"
+	                     : (app.isSimStopped() ? "Status: STOPPED" : "Status: READY")));
 	const ImGuiStyle& st = ImGui::GetStyle();
 
 	ImGui::PushFont(g_fonts.mono, 0.0f);
@@ -372,6 +394,9 @@ ToolbarAction drawToolbar(AppState& app, const ToolbarOptions& opt) {
 	} else if (app.isSimRunning()) {
 		ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, textY - st.FramePadding.y * 0.5f));
 		statusTag(status, color::kAxisY);
+	} else if (app.isSimStopped()) {
+		ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, textY - st.FramePadding.y * 0.5f));
+		statusTag(status, color::kRecordRed);
 	} else {
 		ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, textY - st.FramePadding.y * 0.5f));
 		statusTag(status, color::kOrange);
@@ -394,7 +419,7 @@ SceneView::SceneView(std::unique_ptr<render::IScene> scene)
 
 // Renders `m_scene` into the 4x MSAA off-screen FBO, displays the resolved texture inside ImGui,
 // captures mouse orbit/pan/zoom input, overlays 2D projected labels, and draws HUD controls.
-void SceneView::draw(const SimSnapshot& snapshot, bool& popped, Recorder* recorder,
+void SceneView::draw(const SimSnapshot& snapshot, bool& popped,
 					 const std::function<void()>& bottomBar) {
 	const ImVec2 size = ImGui::GetContentRegionAvail();
 	if (size.x < 16.0f || size.y < 16.0f) return;
@@ -411,7 +436,6 @@ void SceneView::draw(const SimSnapshot& snapshot, bool& popped, Recorder* record
 	m_painter->begin(view, proj, m_camera.position());
 	m_scene->render(*m_painter, snapshot);
 	m_fbo.resolve();
-	pushRecorderFrame(recorder);
 
 	ImGui::Image((ImTextureID)(std::intptr_t)m_fbo.texture(), size, ImVec2(0, 1), ImVec2(1, 0));
 	ImGui::SetCursorScreenPos(origin);
@@ -495,13 +519,6 @@ void SceneView::drawHint(ImVec2 bottomLeft) {
 	const ImU32 cols[3] = {color::kAxisX, color::kAxisY, color::kAxisZ};
 	const char* letters[3] = {"X ", "Y ", "Z"};
 	for (int i = 0; i < 3; ++i) { dl->AddText(p, cols[i], letters[i]); p.x += ImGui::CalcTextSize(letters[i]).x; }
-}
-
-void SceneView::pushRecorderFrame(Recorder* recorder) {
-	if (!recorder || !recorder->isRecording() || !recorder->wantsFrames()) return;
-	m_pixels.resize((std::size_t)m_fbo.width() * m_fbo.height() * 4);
-	m_fbo.readPixels(m_pixels.data());
-	recorder->pushFrame(m_pixels.data(), m_fbo.width(), m_fbo.height());
 }
 
 // ============================================================================

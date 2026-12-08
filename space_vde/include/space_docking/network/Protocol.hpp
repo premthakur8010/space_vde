@@ -52,10 +52,10 @@ namespace space_docking::network::vde_net
 	enum class SimCommand : std::uint8_t
 	{
 		None      = 0, // Dynamic parameter update (mass, inertia, frame mapping)
-		Start     = 1, // Start or resume physics integration (1000 Hz)
-		Pause     = 2, // Pause physics integration while maintaining UDP telemetry
-		Reset     = 3, // Reset simulation back to initial conditions at T=0.0s (Paused)
-		ReloadXml = 4  // Reload simulation_config.xml from disk and reset to T=0.0s (Paused)
+		Start     = 1, // Start a fresh run at 1000 Hz (auto-resets to T=0 if previously stopped)
+		Stop      = 2, // Stop the active run, flush CSV logs, hold hardware (cannot resume)
+		Reset     = 3, // Reset simulation back to initial conditions at T=0.0s (Ready)
+		ReloadXml = 4  // Reload simulation_config.xml from disk and reset to T=0.0s (Ready)
 	};
 
 	/**
@@ -63,8 +63,9 @@ namespace space_docking::network::vde_net
 	 */
 	enum class SimRunState : std::uint8_t
 	{
-		Paused  = 0, // Physics halted; ready and broadcasting initial/current state at 125 Hz
-		Running = 1  // Physics advancing at 1000 Hz
+		Ready   = 0, // Initialized at T=0.0s; ready to start and broadcasting initial state at 125 Hz
+		Running = 1, // Physics advancing at 1000 Hz
+		Stopped = 2  // Run ended; CSV flushed & preserved for STORE RUN (cannot resume)
 	};
 
 	/**
