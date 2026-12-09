@@ -110,9 +110,17 @@ A common question is why two different loggers exist in the architecture:
 
 ### Mathematical Definition of the "Net Pose":
 Because the physics engine integrates differential equations step-by-step:
-$$\mathbf{r}_{k} = \mathbf{r}_{k-1} + \int_{(k-1)\Delta t}^{k\Delta t} \mathbf{v}(\tau)\, d\tau$$
+
+$$
+\mathbf{r}_{k} = \mathbf{r}_{k-1} + \int_{(k-1)\Delta t}^{k\Delta t} \mathbf{v}(\tau)\, d\tau
+$$
+
 The state recorded at the 10th step ($k = 10, 20, 30, \dots$):
-$$\mathbf{r}_{10} = \mathbf{r}_0 + \sum_{i=1}^{10} \Delta \mathbf{r}_i, \quad q_{10} = q_0 \otimes \Delta q_1 \otimes \dots \otimes \Delta q_{10}$$
+
+$$
+\mathbf{r}_{10} = \mathbf{r}_0 + \sum_{i=1}^{10} \Delta \mathbf{r}_i, \qquad q_{10} = q_0 \otimes \Delta q_1 \otimes \dots \otimes \Delta q_{10}
+$$
+
 **is already the exact mathematical net accumulation of all 10 preceding physics steps.**
 
 It is **not** an average (which would artificially lag by 5 ms). It represents the true, physically exact location and attitude of the spacecraft at $t = 10\text{ ms}, 20\text{ ms}, 30\text{ ms}, \dots$.
@@ -142,9 +150,14 @@ timestamp_s,cycle_count,chaser_pos_x_m,chaser_pos_y_m,chaser_pos_z_m,chaser_quat
 
 ### How the Visualizer Replays Smooth 60 FPS from 100 Hz CSV:
 When replaying at arbitrary display refresh rates (e.g. 60 Hz or 144 Hz), the renderer interpolates between the two adjacent CSV rows bounding the current replay time $t$:
-$$\alpha = \frac{t - t_A}{t_B - t_A}$$
-$$\mathbf{r}(t) = (1 - \alpha)\mathbf{r}_A + \alpha \mathbf{r}_B \quad (\text{LERP})$$
-$$q(t) = \text{slerp}(q_A, q_B, \alpha) \quad (\text{SLERP})$$
+
+$$
+\begin{aligned}
+\alpha &= \frac{t - t_A}{t_B - t_A} \\
+\mathbf{r}(t) &= (1 - \alpha)\mathbf{r}_A + \alpha \mathbf{r}_B \qquad (\text{LERP}) \\
+q(t) &= \text{slerp}(q_A, q_B, \alpha) \qquad (\text{SLERP})
+\end{aligned}
+$$
 
 ---
 

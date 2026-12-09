@@ -176,9 +176,13 @@ Here is the exact mapping of where the data goes:
    - Displays the current autonomous docking phase (e.g. Closing vs. Capture) and flags system faults.
 
 ### Bandwidth and Performance Impact
-- The complete `StatePacket` is **~1,050 bytes (roughly 1 KB)**.
+- The complete `StatePacket` is **~1,049 bytes (roughly 1 KB)**.
 - Transmitted at 125 Hz:
-  $$\text{Bandwidth} = 1.05\text{ KB} \times 125\text{ packets/sec} \approx 131\text{ KB/second} \approx 1.05\text{ Mbps}$$
+
+$$
+\text{Bandwidth} = 1.05\ \text{KB} \times 125\ \text{packets/s} \approx 131\ \text{KB/s} \approx 1.05\ \text{Mbps}
+$$
+
 - On modern localhost or Ethernet (100 Mbps or 1 Gbps), 131 KB/s consumes **less than 0.1%** of network capacity. It imposes zero measurable CPU or network bottleneck.
 
 ### Active Fields vs. Placeholder Fields

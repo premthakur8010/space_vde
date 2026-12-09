@@ -263,7 +263,7 @@ namespace {
     }
 }
 ```
-- **Why it was added:** `DynamicsEngine` maintains the canonical state exclusively in quaternions to prevent gimbal lock. However, the telemetry dashboard displays attitude in degrees and radians ($Roll, Pitch, Yaw$). This helper extracts angles with singularity protection without altering the underlying quaternion integrator.
+- **Why it was added:** `DynamicsEngine` maintains the canonical state exclusively in quaternions to prevent gimbal lock. However, the telemetry dashboard displays attitude in degrees and radians ($\text{Roll}, \text{Pitch}, \text{Yaw}$). This helper extracts angles with singularity protection without altering the underlying quaternion integrator.
 
 #### 2. Socket Initialization
 ```cpp

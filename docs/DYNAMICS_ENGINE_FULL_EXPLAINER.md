@@ -114,7 +114,11 @@ space_docking/
 #### The Physics Equations & Code Mapping:
 
 ##### 1. Translational Acceleration (Newton's 2nd Law)
-$$\vec{a} = \frac{\vec{F}_{\text{total}}}{m}$$
+
+$$
+\vec{a} = \frac{\vec{F}_{\text{total}}}{m}
+$$
+
 - **Code:** `SpacecraftDynamics.cpp`:
   ```cpp
   Vector3 linearAcceleration;
@@ -125,7 +129,11 @@ $$\vec{a} = \frac{\vec{F}_{\text{total}}}{m}$$
 
 ##### 2. Rotational Acceleration (Euler's Rotational Equations)
 In the spacecraft principal body frame:
-$$\vec{\tau} = \mathbf{I}\dot{\vec{\omega}} + \vec{\omega} \times (\mathbf{I}\vec{\omega}) \implies \dot{\vec{\omega}} = \mathbf{I}^{-1} \left( \vec{\tau} - \vec{\omega} \times (\mathbf{I}\vec{\omega}) \right)$$
+
+$$
+\vec{\tau} = \mathbf{I}\dot{\vec{\omega}} + \vec{\omega} \times (\mathbf{I}\vec{\omega}) \implies \dot{\vec{\omega}} = \mathbf{I}^{-1} \left( \vec{\tau} - \vec{\omega} \times (\mathbf{I}\vec{\omega}) \right)
+$$
+
 - **Code:** `SpacecraftDynamics.cpp::move()`:
   - First, compute gyroscopic coupling terms:
     - $\alpha_x = (\tau_x - (I_{zz} - I_{yy}) \omega_y \omega_z) / I_{xx}$
@@ -133,12 +141,17 @@ $$\vec{\tau} = \mathbf{I}\dot{\vec{\omega}} + \vec{\omega} \times (\mathbf{I}\ve
     - $\alpha_z = (\tau_z - (I_{yy} - I_{xx}) \omega_x \omega_y) / I_{zz}$
 
 ##### 3. Quaternion Kinematics (Attitude Rate of Change)
-$$\dot{q} = \frac{1}{2} q \otimes \vec{\omega} = \frac{1}{2} \begin{bmatrix}
+
+$$
+\dot{q} = \frac{1}{2} q \otimes \vec{\omega} = \frac{1}{2}
+\begin{bmatrix}
 -x\omega_x - y\omega_y - z\omega_z \\
  w\omega_x + y\omega_z - z\omega_y \\
  w\omega_y - x\omega_z + z\omega_x \\
  w\omega_z + x\omega_y - y\omega_x
-\end{bmatrix}$$
+\end{bmatrix}
+$$
+
 - **Code:** `SpacecraftDynamics.cpp`:
   ```cpp
   Quaternion qDot;
@@ -170,16 +183,33 @@ Rather than an expensive multi-stage integrator like RK4 (which requires 4 force
 - **Role:** Computes the relative state between the Chaser and Target docking ports.
 
 #### The Physics Equations:
+
 1. **Relative Position:**
-   $$\vec{r}_{rel} = \vec{r}_{chaser} - \vec{r}_{target}$$
+
+$$
+\vec{r}_{\text{rel}} = \vec{r}_{\text{chaser}} - \vec{r}_{\text{target}}
+$$
+
 2. **Relative Velocity:**
-   $$\vec{v}_{rel} = \vec{v}_{chaser} - \vec{v}_{target}$$
+
+$$
+\vec{v}_{\text{rel}} = \vec{v}_{\text{chaser}} - \vec{v}_{\text{target}}
+$$
+
 3. **Relative Attitude Quaternion:**
    Given target quaternion $q_t$ and chaser quaternion $q_c$, the relative orientation is:
-   $$q_{rel} = q_t^* \otimes q_c$$
+
+$$
+q_{\text{rel}} = q_t^* \otimes q_c
+$$
+
    Where $q_t^* = [w_t, -x_t, -y_t, -z_t]$ is the quaternion conjugate (inverse rotation).
+
 4. **Relative Quaternion Rate:**
-   $$\dot{q}_{rel} = \frac{1}{2} q_{rel} \otimes (\vec{\omega}_{chaser} - \vec{\omega}_{target})$$
+
+$$
+\dot{q}_{\text{rel}} = \frac{1}{2} q_{\text{rel}} \otimes (\vec{\omega}_{\text{chaser}} - \vec{\omega}_{\text{target}})
+$$
 
 ---
 

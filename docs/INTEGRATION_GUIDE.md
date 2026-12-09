@@ -6,8 +6,9 @@ In **Approach A**, the two codebases run as completely separate OS processes:
 2. **`ui-space-docking-system-refactored` (Visualizer / UI)**: Runs the real-time Dear ImGui + OpenGL 3.3 rendering and telemetry monitoring dashboard at 120 Hz ($dt \approx 8.333\text{ ms}$).
 
 ### Communication Topology
-- **State Telemetry (Physics -> UI)**: Streamed over UDP to port `5002` using a packed binary `StatePacket` (1056 bytes).
-- **Run Configuration (UI -> Physics)**: Sent over UDP to port `5001` using a packed binary `RunConfigPacket` (264 bytes).
+- **State Telemetry (Physics -> UI)**: Streamed over UDP to port `5002` at 125 Hz using a packed binary `StatePacket` (1049 bytes).
+- **Run Configuration & Control (UI -> Physics)**: Sent over UDP to port `5001` using a packed binary `RunConfigPacket` (261 bytes).
+- **HIL Hardware / Emulator (optional)**: `HardwareCommandPacket` (105 bytes, 500 Hz, Engine -> Hardware `:5006`) and `HardwareTelemetryPacket` (225 bytes, Hardware -> Engine `:5005`).
 - Sockets are non-blocking on both sides to avoid stalling either execution loop.
 
 ---
@@ -18,12 +19,16 @@ In **Approach A**, the two codebases run as completely separate OS processes:
 - **Magic**: `0x56444531` (ASCII `"VDE1"`)
 - **Version**: `1`
 - **Default Ports**:
-  - `5001`: Inbound configuration port on Physics Engine (UI -> Physics)
+  - `5001`: Inbound configuration/control port on Physics Engine (UI -> Physics)
   - `5002`: Inbound state telemetry port on Visualizer Client (Physics -> UI)
+  - `5005`: Inbound HIL hardware telemetry port on Physics Engine (Hardware/Emulator -> Physics)
+  - `5006`: Outbound HIL hardware command port (Physics -> Hardware/Emulator)
 
 ### B. Binary Memory Sizes
-- `RunConfigPacket`: exactly **264 bytes**
-- `StatePacket`: exactly **1056 bytes**
+- `RunConfigPacket`: exactly **261 bytes**
+- `StatePacket`: exactly **1049 bytes**
+- `HardwareCommandPacket`: exactly **105 bytes**
+- `HardwareTelemetryPacket`: exactly **225 bytes**
 
 ---
 
