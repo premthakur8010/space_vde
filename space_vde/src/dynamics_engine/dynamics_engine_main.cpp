@@ -116,7 +116,9 @@ namespace
 
 		const auto& q = hwPkt.measuredRelativePose.orientation;
 		const double qNormSq = q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z;
-		feedback.pose.orientation = (qNormSq > 0.1) ? q : space_docking::dynamics::Quaternion{1.0, 0.0, 0.0, 0.0};
+		feedback.pose.orientation = (qNormSq > space_docking::dynamics::kMinQuatNormSq)
+		    ? q
+		    : space_docking::dynamics::Quaternion{1.0, 0.0, 0.0, 0.0};
 		engine.setGspFeedback(feedback);
 	}
 }

@@ -4,16 +4,15 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE_DIR="${SCRIPT_DIR}/space_vde"
 UI_DIR="${SCRIPT_DIR}/ui-space-docking-system-refactored"
+EMU_DIR="${SCRIPT_DIR}/hardware_emulator"
 
 ENGINE_EXE="${ENGINE_DIR}/build/physics_engine"
 UI_EXE="${UI_DIR}/build/vde_sim"
 
-# Candidate search paths for the VDE Hardware Emulator
+# Candidate search paths for the VDE Hardware Emulator (in-repo first)
 EMU_CANDIDATES=(
-    "${SCRIPT_DIR}/../../emulator/docking-twin-emulator/build/HardwareEmulator"
-    "${HOME}/Desktop/emulator/docking-twin-emulator/build/HardwareEmulator"
-    "${SCRIPT_DIR}/../docking-twin-emulator/build/HardwareEmulator"
-    "${SCRIPT_DIR}/docking-twin-emulator/build/HardwareEmulator"
+    "${EMU_DIR}/build/HardwareEmulator"
+    "${EMU_DIR}/build_win/HardwareEmulator"
 )
 
 EMU_EXE=""

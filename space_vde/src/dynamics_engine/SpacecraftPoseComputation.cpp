@@ -26,15 +26,15 @@ namespace space_docking::dynamics
 		//   ||q||^2 = w^2 + x^2 + y^2 + z^2 == 1.0
 		//
 		// - If running on a laptop (no hardware connected):
-		//   Feedback struct f is empty/zero-initialized -> qNormSq = 0.0 (< 0.1).
+		//   Feedback struct f is empty/zero-initialized -> qNormSq = 0.0 (<= kMinQuatNormSq).
 		// - If running with real Stewart Platform encoders:
-		//   Valid orientation data streams in -> qNormSq ≈ 1.0 (> 0.1).
+		//   Valid orientation data streams in -> qNormSq ≈ 1.0 (> kMinQuatNormSq).
 		const double qNormSq = f.pose.orientation.w * f.pose.orientation.w +
 		                       f.pose.orientation.x * f.pose.orientation.x +
 		                       f.pose.orientation.y * f.pose.orientation.y +
 		                       f.pose.orientation.z * f.pose.orientation.z;
 
-		if (qNormSq > 0.1)
+		if (qNormSq > kMinQuatNormSq)
 		{
 			// HARDWARE CONNECTED (HIL Mode):
 			// Offset the target pose by the measured mechanical displacement of the platform

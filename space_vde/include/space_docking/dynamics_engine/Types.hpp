@@ -189,6 +189,11 @@ namespace space_docking::dynamics
 	};
 
 	/**
+	 * @brief Midpoint threshold separating zero-initialized feedback (0.0) from a unit quaternion (1.0).
+	 */
+	inline constexpr double kMinQuatNormSq = 0.5;
+
+	/**
 	 * @brief 3x3 Matrix stored in Row-Major order.
 	 *
 	 * Used for:
