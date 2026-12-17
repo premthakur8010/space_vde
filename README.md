@@ -42,6 +42,8 @@ The system connects **three independent real-time processes** over non-blocking 
 │   ├── csv-format-reference.md              # 28-column CSV trajectory specification
 │   ├── replay-system.md                     # Offline CSV playback & interpolation
 │   ├── configuration-reference.md           # simulation_config.xml, defaults & CLI flags
+│   ├── user-manual.md                       # Operator guide (UI, launch, stop)
+│   ├── faq.md                               # Frequently asked questions
 │   └── glossary.md                          # Project terminology reference
 ├── space_vde/                               # Core 1000 Hz Dynamics Engine
 │   ├── config/                              # simulation_config.xml & auto-verified factory default.xml
@@ -131,4 +133,6 @@ See **[docs/README.md](docs/README.md)** for the full documentation index:
 - **[docs/csv-format-reference.md](docs/csv-format-reference.md)** — Exact 28-column CSV layout, precision, units, and replay compatibility.
 - **[docs/replay-system.md](docs/replay-system.md)** — Offline `ReplayPlayer` CSV loading, interpolation, playback speed, and scrubbing.
 - **[docs/configuration-reference.md](docs/configuration-reference.md)** — Complete `simulation_config.xml` tag reference, `default.xml` protection, and CLI flags.
+- **[docs/user-manual.md](docs/user-manual.md)** — Operator guide covering UI usage, launching, and stopping *(to be added)*.
+- **[docs/faq.md](docs/faq.md)** — Frequently asked questions and troubleshooting *(to be added)*.
 - **[docs/glossary.md](docs/glossary.md)** — Technical definitions (`VDE`, `HIL`, `SIL`, `6-DOF`, `GSP`/`FSP`, quaternion, frame mapping, etc.).

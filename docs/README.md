@@ -4,8 +4,6 @@ Engineering documentation for the **Space Docking System / Virtual Docking Envir
 
 The system consists of a deterministic `1000 Hz` 6-DOF Dynamics Engine (`physics_engine` in `space_vde/`) and a `120 Hz` OpenGL 4.5 3D visualizer and replay console (`vde_sim` in `ui-space-docking-system-refactored/`), communicating over non-blocking UDP with each other and with the physical VDE Stewart platform hardware (`500 Hz`).
 
-> **Scope Note:** Operator instructions and troubleshooting FAQs (`user-manual.md` and `faq.md`) are maintained separately. These documents cover system architecture, physics formulation, coordinate conventions, wire contracts, configuration, error codes, logging, and offline replay.
-
 ---
 
 ## Documentation Index
@@ -22,6 +20,8 @@ The system consists of a deterministic `1000 Hz` 6-DOF Dynamics Engine (`physics
 | **[csv-format-reference.md](./csv-format-reference.md)** | 28-column CSV trajectory schema, units, numeric precision, and `ReplayPlayer` compatibility rules. |
 | **[replay-system.md](./replay-system.md)** | Offline CSV parsing, `O(log N)` frame lookup, linear + shortest-arc quaternion interpolation, workspace mapping, and transport bar controls. |
 | **[configuration-reference.md](./configuration-reference.md)** | `simulation_config.xml` parameters, `default.xml` tamper protection, runtime reload (`EDIT XML` / `RELOAD XML`), and `physics_engine` CLI flags. |
+| **[user-manual.md](./user-manual.md)** | Operator guide covering UI usage, launching, and stopping *(to be added)*. |
+| **[faq.md](./faq.md)** | Frequently asked questions and troubleshooting *(to be added)*. |
 | **[glossary.md](./glossary.md)** | Definitions of core system, coordinate, physics, and logging terms. |
 
 ---
