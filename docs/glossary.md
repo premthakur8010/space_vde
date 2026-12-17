@@ -34,7 +34,7 @@ Definitions for engineering terms, coordinate frames, and telemetry metrics used
 
 - **HIL (Hardware-in-the-Loop):** Closed-loop execution where `physics_engine` commands poses to the physical VDE controller (`:5006`) and integrates measured poses and contact loads returned on `:5005`.
 
-- **`kMinQuatNormSq`:** Threshold ($0.5$) in `Types.hpp` separating zero-initialized disconnected feedback ($\|q\|^2 = 0$) from valid unit quaternion hardware feedback ($\|q\|^2 \approx 1$).
+- **`kMinQuatNormSq`:** Threshold ($0.5$) in `Types.hpp` separating zero-initialized disconnected feedback ($\lVert q \rVert^2 = 0$) from valid unit quaternion hardware feedback ($\lVert q \rVert^2 \approx 1$).
 
 - **NGC (Navigation, Guidance & Control):** Thruster wrenches (`ngcChaser`, `ngcTarget`), mode text, and fault indicator in `DynamicsEngine` / `StatePacket`.
 

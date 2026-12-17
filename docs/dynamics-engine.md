@@ -125,7 +125,7 @@ $$
 \end{bmatrix}
 $$
 
-$$q_{\text{raw}} = q(t) + \dot{q}\,dt, \qquad q(t + dt) = \frac{q_{\text{raw}}}{\|q_{\text{raw}}\|} \quad (\text{when } \|q_{\text{raw}}\| > 10^{-12})$$
+$$q_{\text{raw}} = q(t) + \dot{q}\,dt, \qquad q(t + dt) = \frac{q_{\text{raw}}}{\lVert q_{\text{raw}} \rVert} \quad (\text{when } \lVert q_{\text{raw}} \rVert > 10^{-12})$$
 
 Re-normalizing every millisecond prevents floating-point drift from skewing rotation matrices over long runs.
 
@@ -135,10 +135,10 @@ Re-normalizing every millisecond prevents floating-point drift from skewing rota
 
 `SpacecraftPoseComputation::compute(chaser, target, gspFeedback)` operates identically in standalone software runs (`SIL`) and live testbed runs (`HIL`) using `kMinQuatNormSq = 0.5` (`Types.hpp`, halfway between $0.0$ uninitialized feedback and $1.0$ unit quaternion):
 
-$$\|q\|^2 = q_w^2 + q_x^2 + q_y^2 + q_z^2$$
+$$\lVert q \rVert^2 = q_w^2 + q_x^2 + q_y^2 + q_z^2$$
 
-- **Software Mode ($\|q\|^2 \le 0.5$):** No hardware telemetry present; returns pure integrated poses $\{c.\text{pose},\, t.\text{pose}\}$.
-- **Hardware Mode ($\|q\|^2 > 0.5$):** `applyHardwareTelemetry()` computes tracking lag $\Delta\vec{p} = \vec{r}_{\text{rel,cmd}} - \vec{r}_{\text{rel,meas}}$ and `compute()` offsets Target position so kinematics and visualization track real platform response:
+- **Software Mode ($\lVert q \rVert^2 \le 0.5$):** No hardware telemetry present; returns pure integrated poses $\{c.\text{pose},\, t.\text{pose}\}$.
+- **Hardware Mode ($\lVert q \rVert^2 > 0.5$):** `applyHardwareTelemetry()` computes tracking lag $\Delta\vec{p} = \vec{r}_{\text{rel,cmd}} - \vec{r}_{\text{rel,meas}}$ and `compute()` offsets Target position so kinematics and visualization track real platform response:
 
 ```cpp
 // SpacecraftPoseComputation.cpp
@@ -162,7 +162,12 @@ $$\vec{r}_{\text{rel}} = \vec{r}_{\text{chaser}} - \vec{r}_{\text{target}}, \qqu
 
 $$q_{\text{target}}^* = \begin{bmatrix} q_{t,w} & -q_{t,x} & -q_{t,y} & -q_{t,z} \end{bmatrix}^T, \qquad q_{\text{rel}} = q_{\text{target}}^* \otimes q_{\text{chaser}}$$
 
-$$\vec{\omega}_{\text{rel}} = \vec{\omega}_{\text{chaser}} - \vec{\omega}_{\text{target}}, \qquad \dot{q}_{\text{rel}} = \frac{1}{2}\,q_{\text{rel}} \otimes \begin{bmatrix} 0 \\ \vec{\omega}_{\text{rel}} \end{bmatrix}$$
+$$
+\vec{\omega}_{\text{rel}} = \vec{\omega}_{\text{chaser}} - \vec{\omega}_{\text{target}}, \qquad \dot{q}_{\text{rel}} = \frac{1}{2}\,q_{\text{rel}} \otimes \begin{bmatrix}
+0 \\
+\vec{\omega}_{\text{rel}}
+\end{bmatrix}
+$$
 
 ```cpp
 // RelativeKinematics.cpp

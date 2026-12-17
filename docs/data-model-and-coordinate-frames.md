@@ -16,7 +16,7 @@ struct EulerAngles { double roll{0.0}, pitch{0.0}, yaw{0.0}; };     // Intrinsic
 ```
 
 Key design rules:
-- **Quaternion-Only Attitude State:** Simulation dynamics integrate unit quaternions ($\|q\| = 1.0$) rather than Euler angles, eliminating gimbal lock at pitch $= \pm 90^\circ$. Euler angles are derived on demand via `RelativeState::toEuler()` or `quatToEuler()` strictly for human display and CSV diagnostics.
+- **Quaternion-Only Attitude State:** Simulation dynamics integrate unit quaternions ($\lVert q \rVert = 1.0$) rather than Euler angles, eliminating gimbal lock at pitch $= \pm 90^\circ$. Euler angles are derived on demand via `RelativeState::toEuler()` or `quatToEuler()` strictly for human display and CSV diagnostics.
 - **Scalar-First Quaternions:** $w = \cos(\theta / 2)$ is always stored before vector $(x, y, z) = \hat{u}\sin(\theta / 2)$.
 - **Single Canonical `Pose`:** Position and orientation live together inside `Pose` so translation and rotation never desynchronize.
 
@@ -96,20 +96,39 @@ In the physical laboratory VDE rig, the spacecraft horizontal docking axis ($+X$
 Before streaming `StatePacket.vde` to `vde_sim`, `dynamics_engine_main.cpp` maps and clamps relative motion into the mechanical travel envelope of the VDE hexapod:
 
 $$
-z_{\max,\text{vde}} = \begin{cases} r_{\text{target},x}, & r_{\text{target},x} > 0 \\ 0.650, & \text{otherwise} \end{cases}, \qquad z_{\text{raw,vde}} = \begin{cases} r_{\text{chaser},x}, & r_{\text{target},x} > 0 \\ 0.650 + r_{\text{rel},x}, & \text{otherwise} \end{cases}
+z_{\max,\text{vde}} = \begin{cases}
+r_{\text{target},x}, & r_{\text{target},x} > 0 \\
+0.650, & \text{otherwise}
+\end{cases}, \qquad
+z_{\text{raw,vde}} = \begin{cases}
+r_{\text{chaser},x}, & r_{\text{target},x} > 0 \\
+0.650 + r_{\text{rel},x}, & \text{otherwise}
+\end{cases}
 $$
 
 $$x_{\text{vde}} = \text{clamp}(r_{\text{rel},y},\, -0.100,\, +0.100)\text{ m}, \quad y_{\text{vde}} = \text{clamp}(r_{\text{rel},z},\, -0.100,\, +0.100)\text{ m}, \quad z_{\text{vde}} = \text{clamp}(z_{\text{raw,vde}},\, 0.0,\, z_{\max,\text{vde}})\text{ m}$$
 
 $$
-\vec{v}_{\text{vde}} = \begin{bmatrix} v_{\text{rel},y} \\ v_{\text{rel},z} \\ v_{\text{rel},x} \end{bmatrix}, \qquad
-\begin{bmatrix} \phi_{\text{vde}} \\ \theta_{\text{vde}} \\ \psi_{\text{vde}} \end{bmatrix} =
+\vec{v}_{\text{vde}} = \begin{bmatrix}
+v_{\text{rel},y} \\
+v_{\text{rel},z} \\
+v_{\text{rel},x}
+\end{bmatrix}, \qquad
+\begin{bmatrix}
+\phi_{\text{vde}} \\
+\theta_{\text{vde}} \\
+\psi_{\text{vde}}
+\end{bmatrix} =
 \begin{bmatrix}
 \text{clamp}(\theta_{\text{rel}},\, -0.087,\, +0.087) \\
 \text{clamp}(\psi_{\text{rel}},\, -0.087,\, +0.087) \\
 \text{clamp}(\phi_{\text{rel}},\, -0.174,\, +0.174)
 \end{bmatrix}\text{ rad}, \qquad
-\dot{\vec{\Theta}}_{\text{vde}} = \begin{bmatrix} \Delta\omega_y \\ \Delta\omega_z \\ \Delta\omega_x \end{bmatrix}
+\dot{\vec{\Theta}}_{\text{vde}} = \begin{bmatrix}
+\Delta\omega_y \\
+\Delta\omega_z \\
+\Delta\omega_x
+\end{bmatrix}
 $$
 
 Mechanical clamp bounds correspond to $\pm 100\text{ mm}$ lateral sway, $[0,\, 650]\text{ mm}$ vertical approach, $\pm 5^\circ$ ($\pm 0.087\text{ rad}$) roll/pitch tilt, and $\pm 10^\circ$ ($\pm 0.174\text{ rad}$) yaw.
@@ -135,7 +154,12 @@ $$\phi = \operatorname{atan2}\!\left(2(wx + yz),\; 1 - 2(x^2 + y^2)\right)$$
 With $c_r = \cos(\phi/2),\; s_r = \sin(\phi/2),\; c_p = \cos(\theta/2),\; s_p = \sin(\theta/2),\; c_y = \cos(\psi/2),\; s_y = \sin(\psi/2)$:
 
 $$
-q = \begin{bmatrix} w \\ x \\ y \\ z \end{bmatrix} = \begin{bmatrix}
+q = \begin{bmatrix}
+w \\
+x \\
+y \\
+z
+\end{bmatrix} = \begin{bmatrix}
 c_r c_p c_y + s_r s_p s_y \\
 s_r c_p c_y - c_r s_p s_y \\
 c_r s_p c_y + s_r c_p s_y \\

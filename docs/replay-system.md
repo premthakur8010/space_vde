@@ -32,29 +32,38 @@ This lets operators inspect a recorded CSV on both 3D viewports together or repl
 
 On every `120 Hz` render frame (`AppState::update(frameDtS)`):
 
-1. **Clock Advance (`ReplayPlayer::update`):**
+### 3.1 Clock Advance (`ReplayPlayer::update`)
 
-   $$t_{\text{play}} \leftarrow \min\!\left(t_{\text{play}} + \Delta t_{\text{frame}} \cdot s,\; T_{\text{duration}}\right)$$
+$$t_{\text{play}} \leftarrow \min\!\left(t_{\text{play}} + \Delta t_{\text{frame}} \cdot s,\; T_{\text{duration}}\right)$$
 
-   When $t_{\text{play}} \ge T_{\text{duration}}$, playback pauses automatically at the end of the recording.
+When $t_{\text{play}} \ge T_{\text{duration}}$, playback pauses automatically at the end of the recording.
 
-2. **$\mathcal{O}(\log N)$ Frame Lookup (`ReplayPlayer::snapshot`):**
-   Uses `std::lower_bound` on `m_frames` to find bracketing frames $[a, b]$ around $t_{\text{play}}$ with normalized interpolation weight $\alpha$:
+### 3.2 $\mathcal{O}(\log N)$ Frame Lookup (`ReplayPlayer::snapshot`)
 
-   $$\alpha = \text{clamp}\!\left(\frac{t_{\text{play}} - t_a}{t_b - t_a},\; 0,\; 1\right)$$
+Uses `std::lower_bound` on `m_frames` to find bracketing frames $[a, b]$ around $t_{\text{play}}$ with normalized interpolation weight $\alpha$:
 
-3. **Interpolation:**
-   - **Vectors & Euler angles** (`chaserPosM`, `targetPosM`, `relPosM`, `relVelMS`, `relEulerRad`):
+$$\alpha = \text{clamp}\!\left(\frac{t_{\text{play}} - t_a}{t_b - t_a},\; 0,\; 1\right)$$
 
-     $$\vec{x}(\alpha) = \vec{x}_a + \alpha\left(\vec{x}_b - \vec{x}_a\right)$$
+### 3.3 Interpolation
 
-   - **Quaternions (`chaserQuat`, `targetQuat`)** via **shortest-arc normalized linear interpolation (`nlerpQuat`)**, ensuring rotations never traverse $> 180^\circ$ across antipodal hemispheres:
+For vectors & Euler angles (`chaserPosM`, `targetPosM`, `relPosM`, `relVelMS`, `relEulerRad`):
 
-     $$
-   \sigma = \begin{cases} -1, & q_a \cdot q_b < 0 \\ +1, & \text{otherwise} \end{cases}, \qquad q_{\text{mix}} = q_a + \alpha\left(\sigma q_b - q_a\right), \qquad q(\alpha) = \frac{q_{\text{mix}}}{\|q_{\text{mix}}\|}
-   $$
+$$\vec{x}(\alpha) = \vec{x}_a + \alpha\left(\vec{x}_b - \vec{x}_a\right)$$
 
-4. **VDE Mapping Parity:** Applies the exact same `VdeState` clamp bounds ($[0, z_{\max,\text{vde}}]$ vertical approach, $\pm 0.100\text{ m}$ lateral sway, $\pm 0.087\text{ rad}$ roll/pitch, $\pm 0.174\text{ rad}$ yaw) used live in `dynamics_engine_main.cpp`.
+For quaternions (`chaserQuat`, `targetQuat`) via **shortest-arc normalized linear interpolation (`nlerpQuat`)**, ensuring rotations never traverse $> 180^\circ$ across antipodal hemispheres:
+
+$$
+\sigma = \begin{cases}
+-1, & q_a \cdot q_b < 0 \\
++1, & \text{otherwise}
+\end{cases}
+$$
+
+$$q_{\text{mix}} = q_a + \alpha\left(\sigma q_b - q_a\right), \qquad q(\alpha) = \frac{q_{\text{mix}}}{\lVert q_{\text{mix}} \rVert}$$
+
+### 3.4 VDE Mapping Parity
+
+Applies the exact same `VdeState` clamp bounds ($[0, z_{\max,\text{vde}}]$ vertical approach, $\pm 0.100\text{ m}$ lateral sway, $\pm 0.087\text{ rad}$ roll/pitch, $\pm 0.174\text{ rad}$ yaw) used live in `dynamics_engine_main.cpp`.
 
 ---
 
