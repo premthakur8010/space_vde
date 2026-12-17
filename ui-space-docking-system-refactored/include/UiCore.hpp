@@ -102,7 +102,7 @@ private:
 };
 
 // User actions returned by the workspace toolbar that open top-level dialogs or floating windows.
-enum class ToolbarAction { None, OpenAnalysis, Replay, InitialConfig };
+enum class ToolbarAction { None, OpenAnalysis, Replay, InitialConfig, StoreRun };
 
 // Per-workspace configuration passed into drawToolbar().
 struct ToolbarOptions {

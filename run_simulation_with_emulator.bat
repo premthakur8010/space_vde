@@ -8,15 +8,14 @@ echo.
 set SCRIPT_DIR=%~dp0
 set ENGINE_DIR=%SCRIPT_DIR%space_vde
 set UI_DIR=%SCRIPT_DIR%ui-space-docking-system-refactored
+set EMU_DIR=%SCRIPT_DIR%hardware_emulator
 
 set ENGINE_EXE=%ENGINE_DIR%\build_win\physics_engine.exe
 set UI_EXE=%UI_DIR%\build_win\vde_sim.exe
-
-set EMU_DIR=%SCRIPT_DIR%..\..\emulator\docking-twin-emulator
-if not exist "%EMU_DIR%\build\HardwareEmulator.exe" (
-    set EMU_DIR=%USERPROFILE%\Desktop\emulator\docking-twin-emulator
+set EMU_EXE=%EMU_DIR%\build_win\HardwareEmulator.exe
+if not exist "%EMU_EXE%" (
+    set EMU_EXE=%EMU_DIR%\build\HardwareEmulator.exe
 )
-set EMU_EXE=%EMU_DIR%\build\HardwareEmulator.exe
 
 if not exist "%EMU_EXE%" (
     echo [ERROR] Hardware Emulator not found at:

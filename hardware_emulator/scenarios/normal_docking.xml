@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Scenario name="normal_docking">
+    <Simulation>
+        <duration>6.0</duration>
+        <timestep>0.002</timestep>
+    </Simulation>
+    <PlatformParameters>
+        <mass>50.0</mass>
+        <inertia>
+            <Ixx>5.0</Ixx>
+            <Iyy>5.0</Iyy>
+            <Izz>10.0</Izz>
+        </inertia>
+    </PlatformParameters>
+    <Events>
+        <!-- Gentle steady approach: all legs push equally to extend to 0.258 -->
+        <!-- Sustained gentle contact at 2 seconds -->
+        <!-- Holding at full extension with minimal bounce -->
+        <Contact time="1">
+            <Force fx="1.1000001" fy="0" fz="8" sensor="1"/>
+            <Force fx="0" fy="2222222" fz="77777776" sensor="2"/>
+            <Force fx="0" fy="3333333" fz="8" sensor="3"/>
+            <Force fx="0" fy="0" fz="8" sensor="4"/>
+            <Force fx="0" fy="0" fz="8" sensor="5"/>
+            <Force fx="0" fy="0" fz="8" sensor="6"/>
+        </Contact>
+        <Contact time="2">
+            <Force fx="0" fy="0" fz="8" sensor="1"/>
+            <Force fx="0" fy="0" fz="8" sensor="2"/>
+            <Force fx="0" fy="0" fz="8" sensor="3"/>
+            <Force fx="0" fy="0" fz="8" sensor="4"/>
+            <Force fx="0" fy="0" fz="8" sensor="5"/>
+            <Force fx="0" fy="0" fz="8" sensor="6"/>
+        </Contact>
+        <Contact time="3">
+            <Force fx="0" fy="0" fz="6" sensor="1"/>
+            <Force fx="0" fy="0" fz="6" sensor="2"/>
+            <Force fx="0" fy="0" fz="6" sensor="3"/>
+            <Force fx="0" fy="0" fz="6" sensor="4"/>
+            <Force fx="0" fy="0" fz="6" sensor="5"/>
+            <Force fx="0" fy="0" fz="6" sensor="6"/>
+        </Contact>
+    </Events>
+</Scenario>
