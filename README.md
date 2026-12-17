@@ -30,10 +30,19 @@ The system connects **three independent real-time processes** over non-blocking 
 
 ```text
 .
-├── docs/                                    # Technical reference guides
-│   ├── ARCHITECTURE.md                      # System design, pose estimation, physics math & coordinate frames
-│   ├── RUNTIME_DATA_FLOW.md                 # Multi-rate scheduling, contact rebound & async CSV logging
-│   └── INTERFACE_AND_CONFIG.md              # UDP packet layouts, simulation_config.xml & operator workflows
+├── docs/                                    # Technical documentation (start at docs/README.md)
+│   ├── README.md                            # Documentation index
+│   ├── getting-started.md                   # Prerequisites, build & first simulation run
+│   ├── system-overview.md                   # Architecture & process interaction
+│   ├── data-model-and-coordinate-frames.md  # Types, frames, axes & units
+│   ├── dynamics-engine.md                   # 6-DOF physics, equations & contact rebound
+│   ├── network-communication.md             # UDP wire protocol & hardware cutover
+│   ├── telemetry-and-logging.md             # Diagnostic logs & async CSV writer
+│   ├── error-codes.md                       # ErrorCode & socket status reference
+│   ├── csv-format-reference.md              # 28-column CSV trajectory specification
+│   ├── replay-system.md                     # Offline CSV playback & interpolation
+│   ├── configuration-reference.md           # simulation_config.xml, defaults & CLI flags
+│   └── glossary.md                          # Project terminology reference
 ├── space_vde/                               # Core 1000 Hz Dynamics Engine
 │   ├── config/                              # simulation_config.xml & auto-verified factory default.xml
 │   ├── include/space_docking/               # Headers: dynamics_engine, network, utils
@@ -110,8 +119,16 @@ Once open, the simulation initializes and holds **ready at `T = 0.0 s`**. Click 
 
 ## Documentation Guide
 
-| Guide | What It Explains |
-|---|---|
-| **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** | Why the system runs across three decoupled processes, how 6-DOF integration, pose estimation, hardware blending, and coordinate transformations are computed inside each millisecond step. |
-| **[docs/RUNTIME_DATA_FLOW.md](docs/RUNTIME_DATA_FLOW.md)** | Exact startup-to-contact timeline, update and networking rates (`1000 / 500 / 125 / 120 Hz`), OS real-time scheduling, pre-contact sensor noise gating, closed-loop rebound physics, and asynchronous CSV logging internals. |
-| **[docs/INTERFACE_AND_CONFIG.md](docs/INTERFACE_AND_CONFIG.md)** | Exact UDP ports and `#pragma pack(push, 1)` binary packet fields, `simulation_config.xml` & `default.xml` reference, CLI flags, UI controls, 3D model replacement, and physical hardware cutover. |
+See **[docs/README.md](docs/README.md)** for the full documentation index:
+
+- **[docs/getting-started.md](docs/getting-started.md)** — Prerequisites, building on Windows/Linux, running tests, and first launch.
+- **[docs/system-overview.md](docs/system-overview.md)** — Three-process architecture (`physics_engine`, `vde_sim`, `HardwareEmulator`) and rate coupling.
+- **[docs/data-model-and-coordinate-frames.md](docs/data-model-and-coordinate-frames.md)** — Core structs, SI/XML units, `D_C`/`D_T`/`B_sp`/`P_sp` frames, and VDE axis mapping.
+- **[docs/dynamics-engine.md](docs/dynamics-engine.md)** — 6-DOF equations of motion, Symplectic Euler integration, quaternion kinematics, `kMinQuatNormSq`, and contact rebound.
+- **[docs/network-communication.md](docs/network-communication.md)** — UDP ports (`5001`, `5002`, `5005`, `5006`), binary packet layouts, and connecting real VDE hardware.
+- **[docs/telemetry-and-logging.md](docs/telemetry-and-logging.md)** — Diagnostic `simulation.log`, non-blocking `CsvLogger` queue, timing verification, and `STORE RUN`.
+- **[docs/error-codes.md](docs/error-codes.md)** — `ErrorCode` (`0` to `-71`), `DefaultFileStatus`, and UI socket status reference.
+- **[docs/csv-format-reference.md](docs/csv-format-reference.md)** — Exact 28-column CSV layout, precision, units, and replay compatibility.
+- **[docs/replay-system.md](docs/replay-system.md)** — Offline `ReplayPlayer` CSV loading, interpolation, playback speed, and scrubbing.
+- **[docs/configuration-reference.md](docs/configuration-reference.md)** — Complete `simulation_config.xml` tag reference, `default.xml` protection, and CLI flags.
+- **[docs/glossary.md](docs/glossary.md)** — Technical definitions (`VDE`, `HIL`, `SIL`, `6-DOF`, `GSP`/`FSP`, quaternion, frame mapping, etc.).
