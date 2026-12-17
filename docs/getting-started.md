@@ -1,6 +1,6 @@
 # Getting Started
 
-This guide covers building the Dynamics Engine (`space_vde`) and 3D UI (`ui-space-docking-system-refactored`) on Windows and Ubuntu/Linux, running unit tests, launching a simulation, and replacing 3D `.obj` CAD meshes.
+This guide covers building the Dynamics Engine (`space_vde`) and 3D UI (`ui-space-docking-system-refactored`) on Windows and Ubuntu/Linux, running unit tests, and launching a simulation.
 
 ---
 
@@ -87,12 +87,3 @@ Use the root launcher scripts:
 1. `physics_engine` validates `space_vde/config/default.xml`, loads `space_vde/config/simulation_config.xml`, opens `space_vde/logs/simulation_trajectory.csv`, and binds UDP ports `5001` and `5005`.
 2. Physics initializes at `T = 0.000 s` (`Paused` unless `--auto-start` is passed) while streaming initial state (`125 Hz`) to `vde_sim`.
 3. Click **`START SIM`** in `vde_sim` to begin the `1000 Hz` docking run.
-
----
-
-## 5. Replacing 3D CAD Assets
-
-To load updated spacecraft or platform `.obj` meshes in `vde_sim`:
-1. Place triangulated Wavefront `.obj`/`.mtl` files (`chaser.obj`, `target.obj`, `vde_base.obj`, `vde_platform.obj`, `vde_gantry.obj`, `leg_joint.obj`, `leg_piston.obj`, `leg_sleeve.obj`, `materials.mtl`) inside `ui-space-docking-system-refactored/assets/models/`.
-2. Rebuild `vde_sim` so CMake copies the updated meshes next to the executable.
-3. Adjust mesh scale or origin transforms in `ui-space-docking-system-refactored/src/Renderer.cpp` if the CAD origin differs from the docking interface frame.

@@ -10,7 +10,7 @@ The system consists of a deterministic `1000 Hz` 6-DOF Dynamics Engine (`physics
 
 | Document | Focus |
 |---|---|
-| **[getting-started.md](./getting-started.md)** | Prerequisites, Windows/Linux CMake builds, CTest verification, launching simulations, and updating 3D `.obj` CAD assets. |
+| **[getting-started.md](./getting-started.md)** | Prerequisites, Windows/Linux CMake builds, CTest verification, and launching simulations. |
 | **[system-overview.md](./system-overview.md)** | Decoupled process architecture, Single Source of Truth headers (`Types.hpp` -> `Protocol.hpp` -> `Client.hpp`), loop rates, and runtime dataflow. |
 | **[data-model-and-coordinate-frames.md](./data-model-and-coordinate-frames.md)** | Canonical `Types.hpp` structs, SI vs. XML units, Chaser/Target/Relative docking frames, VDE `B_sp -> P_sp` workspace mapping, and rotation rules. |
 | **[dynamics-engine.md](./dynamics-engine.md)** | `1000 Hz` physics loop call tree, Newton-Euler & Symplectic Euler equations with C++ code, quaternion kinematics, HIL pose blending, contact gating, and `1 ms` timing. |
