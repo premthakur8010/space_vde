@@ -1,67 +1,45 @@
 # System Overview
 
-The Space Docking System splits simulation physics, 3D visualization, and physical hardware control into **decoupled processes** connected over non-blocking IPv4 UDP sockets.
+The Space Docking System splits simulation physics, 3D visualization, and physical hardware control into **separate programs** that communicate over local or LAN UDP messages.
 
-This separation ensures:
-1. **Deterministic Physics Timing:** OpenGL frame rendering, ImGui dialogs, and disk logging never block the `1000 Hz` (`1 ms`) physics loop.
-2. **Hardware-in-the-Loop (HIL) Transparency:** `physics_engine` runs the exact same closed-loop interface regardless of whether physical VDE laboratory hardware is streaming telemetry on UDP `:5005` (`HIL` mode) or running standalone in pure software (`SIL` mode).
-3. **Single Source of Truth:** Data structures, math utilities, and binary UDP datagrams are defined once in `space_vde/` and compiled directly into `vde_sim`.
+Separating them gives three practical benefits:
+1. **Steady physics timing:** Drawing 3D graphics, handling UI clicks, or writing log files to disk never stalls the `1000 Hz` (`1 ms`) physics calculations.
+2. **Hardware-in-the-Loop (HIL) transparency:** `physics_engine` sends and receives the exact same UDP hardware packets whether physical VDE laboratory hardware is plugged in on UDP `:5005`/`:5006` (`HIL` mode) or disconnected (`SIL` software-only mode).
+3. **One shared data contract:** Data structs, unit conversions, and network packet layouts are written once in `space_vde/` and compiled directly into both programs so data never disagrees across boundaries.
 
 ---
 
 ## 1. System Block Diagram
 
-```text
-+------------------------------------------+   UDP :5001 (RunConfigPacket, 261 B, on UI actions)   +------------------------------------------+
-|        3D Visualizer & Console           | ------------------------------------------------------> |             Dynamics Engine              |
-|               (vde_sim)                  |                                                         |             (physics_engine)             |
-|   OpenGL 4.5 + Dear ImGui/ImPlot @ 120Hz | <------------------------------------------------------ |         Master Loop @ 1000 Hz            |
-|  - VDE Window (3D hexapod + load cells)  |   UDP :5002 (StatePacket, 1049 B @ 125 Hz)              |  - 6-DOF Symplectic Euler integrator     |
-|  - Spacecraft Window & Analysis (12 plot)|                                                         |  - Contact gating & HIL pose blending    |
-|  - STORE RUN / REPLAY / EDIT XML         |                                                         |  - simulation.log + async CSV logger     |
-+------------------------------------------+                                                         +------------------------------------------+
-         |                                                                                             |                                    ^
-         | (Offline CSV playback from space_vde/logs/*.csv)                                            | UDP :5006                          | UDP :5005
-         v                                                                                             | HardwareCommandPacket              | HardwareTelemetryPacket
-  [space_vde/logs/*.csv]                                                                               | (105 B @ 500 Hz)                   | (225 B @ 500 Hz)
-                                                                                                       v                                    |
-                                                                                                     +------------------------------------------+
-                                                                                                     |          Physical VDE Hardware           |
-                                                                                                     |            (500 Hz Controller)           |
-                                                                                                     +------------------------------------------+
-```
+![Space VDE - System Architecture](./images/system-architecture.jpg)
 
-*(For local testing without physical lab hardware, `run_simulation_with_emulator` substitutes a loopback emulator process on the `:5005`/`:5006` UDP ports.)*
+*(When physical lab hardware is not connected, launching `run_simulation_with_emulator` starts a standalone loopback emulator process on UDP `:5005`/`:5006` so the full HIL loop can be tested locally.)*
 
 ---
 
-## 2. Single Source of Truth Header Chain
+## 2. Single Source of Truth (Shared Header Design)
 
-```text
-space_vde/include/space_docking/dynamics_engine/Types.hpp
-  |   Vector3, Quaternion, Matrix3, EulerAngles, Pose, ForceTorque,
-  |   BodyState, RelativeState, VdeState, SpacecraftState, ErrorCode, kMinQuatNormSq
-  v
-space_vde/include/space_docking/network/Protocol.hpp
-  |   #pragma pack(push, 1) UDP datagrams + static_assert byte-size checks
-  v
-ui-space-docking-system-refactored/include/Client.hpp
-      Includes Protocol.hpp & MathUtils.hpp directly (zero duplicated structs)
-```
+Instead of keeping separate copies of the structs and UDP packets in the physics engine and UI, every shared type is defined once in `Types.hpp` and packed for UDP in `Protocol.hpp`. Because `vde_sim` (`Client.hpp`) includes those headers directly, both programs automatically agree on units, field order, and binary packet sizes without manual syncing.
+
+![Single Source of Truth - Header Chain](./images/single-source-of-truth.jpg)
 
 ---
 
-## 3. Core Subsystems
+## 3. Core Subsystems (What Each Program Does)
 
 ### Dynamics Engine (`space_vde/` -> `physics_engine`, `1000 Hz`)
-- **`DynamicsEngine`:** Coordinates `SpacecraftDynamics` (Chaser & Target bodies), `RelativeKinematics`, `SpacecraftPoseComputation`, `TelemetryAccumulator`, and `CsvLogger`.
-- **`dynamics_engine_main.cpp`:** Owns the `1000 Hz` hybrid yield/spin-wait loop, non-blocking UDP sockets (`:5001`, `:5002`, `:5005`, `:5006`), `VdeState` workspace mapping, and `contactActive` load-cell gating.
-- **`XmlConfigLoader` & `DefaultConfig`:** Loads `simulation_config.xml` and protects `default.xml` against accidental edits.
+`physics_engine` is the simulation brain. Every `1 ms`, it calculates where both spacecraft are, handles hardware contact forces, updates the UI, and records the trajectory:
 
-### 3D Visualizer & Telemetry Console (`ui-space-docking-system-refactored/` -> `vde_sim`, `120 Hz`)
-- **`VisualizationClient` & `AppState` (`Client.hpp/.cpp`):** Non-blocking UDP client (drains stale packets, keeps newest), plottable `ParameterRegistry`, `ReplayPlayer`, and UI command queue.
-- **`Renderer` (`Renderer.hpp/.cpp`):** OpenGL 4.5 `4x` MSAA off-screen framebuffers rendered into Dear ImGui windows (`VDE View`, `Spacecraft View`).
-- **`UiWindows` (`UiWindows.hpp/.cpp`):** Hosts the two 3D viewports, 12-chart live `Analysis` window (`30 s` rolling plots), `EDIT XML`, `STORE RUN`, and offline `REPLAY`.
+- **`dynamics_engine_main.cpp` (Main Loop & UDP Sockets):** Manages the exact `1 ms` timing loop, checks UDP port `:5001` for UI commands (`START`, `RESET`, `RELOAD XML`), reads hardware feedback on UDP `:5005`, sends commanded poses back to hardware on `:5006` at `500 Hz`, and broadcasts UI state snapshots on `:5002` at `125 Hz`.
+- **`DynamicsEngine`:** Coordinates the whole physics step in order — gathers forces for Chaser and Target, moves both spacecraft (`SpacecraftDynamics`), applies hardware encoder offsets (`SpacecraftPoseComputation`), calculates relative docking separation (`RelativeKinematics`), and hands each row to `CsvLogger`.
+- **`XmlConfigLoader` & `DefaultConfig`:** Reads `simulation_config.xml` on startup/reload and verifies `default.xml` against built-in defaults so factory reset settings are never lost or corrupted.
+
+### 3D Visualizer & Operator Console (`ui-space-docking-system-refactored/` -> `vde_sim`, `120 Hz`)
+`vde_sim` is the interactive desktop application used to watch, inspect, configure, and replay runs:
+
+- **Live UDP Link (`VisualizationClient` & `AppState`):** Listens on UDP `:5002` and drains older queued packets so the screen always draws the newest snapshot from `physics_engine`, while sending button clicks and config edits back to `:5001`.
+- **3D Rendering (`Renderer`):** Draws two interactive 3D OpenGL scenes — the **VDE View** (showing the 6-legged Stewart platform moving vertically between floor base `B_sp` and the overhead gantry) and the **Spacecraft View** (showing Chaser approaching Target).
+- **Panels, Live Plots & Tools (`UiWindows`):** Displays live numbers and a 12-graph **Analysis** window (`30 s` rolling history), provides `EDIT XML` for changing parameters in-app, `STORE RUN` for saving `simulation_trajectory.csv` under a custom name, and offline `REPLAY` (via `ReplayPlayer`) to play back saved CSV files even when `physics_engine` is closed.
 
 ---
 
@@ -69,9 +47,9 @@ ui-space-docking-system-refactored/include/Client.hpp
 
 | Process / Stream | Rate | Period | Why This Rate |
 |---|---|---|---|
-| `physics_engine` main loop | `1000 Hz` | `1.0 ms` | Small integration step bounds Symplectic Euler error and prevents stiff contact overshoot. |
+| `physics_engine` main loop | `1000 Hz` | `1.0 ms` | Small integration step keeps Symplectic Euler error small and prevents stiff contact overshoot. |
 | HIL Hardware UDP link (`:5005`/`:5006`) | `500 Hz` | `2.0 ms` | Matches VDE Stewart platform servo rate (`tickCount % 2 == 0`). |
-| `StatePacket` broadcast (`:5002`) | `125 Hz` | `8.0 ms` | Exact `8:1` divisor of `1000 Hz`, slightly above display refresh rate. |
+| `StatePacket` broadcast (`:5002`) | `125 Hz` | `8.0 ms` | Exact `8:1` divisor of `1000 Hz`, slightly above screen refresh rate. |
 | `vde_sim` render & ImGui loop | `120 Hz` | `8.33 ms` | Smooth interactive 3D rendering and live plotting. |
 
 ---

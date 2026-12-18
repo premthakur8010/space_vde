@@ -8,6 +8,8 @@ The authoritative wire contract lives in `space_vde/include/space_docking/networ
 
 ## 1. UDP Channels & Packet Validation
 
+This table summarizes all four UDP communication channels used across the system, showing which port each connection uses, which binary struct flows over it, how large the packet is, how fast it updates, and which XML tag overrides the port.
+
 | Port | Direction | Packet Struct | Size | Rate | XML Override |
 |---|---|---|---|---|---|
 | **`5001`** | `vde_sim` -> `physics_engine` | `RunConfigPacket` | `261 B` | On connect & UI actions | `<configport>` |
@@ -37,6 +39,8 @@ All packets share pure SI units, scalar-first quaternions `q(w, x, y, z)`, and `
 
 ### 3.1 `RunConfigPacket` (`261 B`, UI -> Engine `:5001`)
 
+`RunConfigPacket` is sent by `vde_sim` to `physics_engine` whenever the UI starts up or the user performs a control action (such as clicking `START SIM`, `RESET`, `RELOAD XML`, or applying updated vehicle parameters).
+
 | Field | Type | Meaning |
 |---|---|---|
 | `magic`, `version` | `uint32_t`, `uint32_t` | `"VDE1"` (`0x56444531`), `1` |
@@ -49,6 +53,8 @@ All packets share pure SI units, scalar-first quaternions `q(w, x, y, z)`, and `
 | `ngcMode` | `char[63]` | Guidance mode label |
 
 ### 3.2 `StatePacket` (`1049 B`, Engine -> UI `:5002 @ 125 Hz`)
+
+`StatePacket` is broadcast from `physics_engine` to `vde_sim` at `125 Hz` (every `8 ms`) so the 3D viewports, numeric panels, and live telemetry charts stay smoothly updated whether physics is paused or running.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -63,7 +69,7 @@ All packets share pure SI units, scalar-first quaternions `q(w, x, y, z)`, and `
 
 ### 3.3 `HardwareCommandPacket` (`105 B`, Engine -> VDE Hardware `:5006 @ 500 Hz`)
 
-Sent immediately at startup (`TRACK_POSE`), every `2 ms` (`tickCount % 2 == 0`), on `Reset` (`RESET_HOME`), and on clean shutdown (`STOP_HOLD`):
+`HardwareCommandPacket` carries the desired relative docking pose and velocity from `physics_engine` to the physical VDE hardware controller. It is sent immediately on startup (`TRACK_POSE`), every `2 ms` during operation (`tickCount % 2 == 0`), on `Reset` (`RESET_HOME`), and on clean shutdown (`STOP_HOLD`).
 
 | Byte Offset | Field | Type | Size | Meaning |
 |---|---|---|---|---|
@@ -76,6 +82,8 @@ Sent immediately at startup (`TRACK_POSE`), every `2 ms` (`tickCount % 2 == 0`),
 | `81` | `relativeVelocity` | `Vec3` | `24 B` | Commanded `relVel(x,y,z)` `[m/s]` |
 
 ### 3.4 `HardwareTelemetryPacket` (`225 B`, VDE Hardware -> Engine `:5005 @ 500 Hz`)
+
+`HardwareTelemetryPacket` streams measured physical feedback back from the VDE hardware controller to `physics_engine` at `500 Hz`, supplying measured platform pose, the six actuator leg lengths, moving/overhead load-cell wrenches, and the `contactActive` contact flag.
 
 | Byte Offset | Field | Type | Size | Meaning |
 |---|---|---|---|---|

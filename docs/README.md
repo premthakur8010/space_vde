@@ -30,7 +30,7 @@ The system consists of a deterministic `1000 Hz` 6-DOF Dynamics Engine (`physics
 
 ```text
 .
-├── docs/                                    # Engineering documentation (this folder)
+├── docs/                                    # Engineering documentation and architecture diagrams (docs/images/)
 ├── space_vde/                               # 1000 Hz Dynamics Engine & Core C++ Libraries
 │   ├── config/                              # simulation_config.xml & auto-verified default.xml
 │   ├── include/space_docking/               # Canonical Types, Engine, Protocol, Socket, Logger, Math headers

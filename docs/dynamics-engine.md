@@ -1,37 +1,20 @@
 # Dynamics Engine: Architecture, Equations & Code Guide
 
-The Dynamics Engine (`space_vde/`) is the `1000 Hz` ($dt = 0.001\text{ s}$) real-time physics server (`physics_engine`). It receives UI control commands (sent once on UI connection and on operator actions), exchanges `500 Hz` closed-loop telemetry with physical VDE hardware, propagates 6-DOF rigid-body dynamics for both Chaser and Target spacecraft every millisecond, blends hardware encoder feedback when connected, computes relative docking kinematics, broadcasts UI state snapshots at `125 Hz`, and pushes telemetry rows to an off-thread CSV logger.
+The Dynamics Engine (`space_vde/`) is the `1000 Hz` (`dt = 0.001 s`) real-time physics server (`physics_engine`). It receives UI control commands (sent once on UI connection and on operator actions), exchanges `500 Hz` closed-loop telemetry with physical VDE hardware, propagates 6-DOF rigid-body dynamics for both Chaser and Target spacecraft every millisecond, blends hardware encoder feedback when connected, computes relative docking kinematics, broadcasts UI state snapshots at `125 Hz`, and pushes telemetry rows to an off-thread CSV logger.
 
 ---
 
-## 1. Execution Call Graph per 1 ms Cycle
+## 1. Execution Flow per 1 ms Cycle
 
-```text
-dynamics_engine_main.cpp (1000 Hz while loop, steady_clock)
-  |
-  |-- [Step 1]  Poll UDP :5001 (configReceiver, non-blocking RunConfigPacket; sent on UI connect/actions)
-  |               |-- Start / Pause / Reset / ReloadXml
-  |               '-- Param update (SimCommand::None) -> DynamicsEngine::updateParameters()
-  |
-  |-- [Step 1b] Drain UDP :5005 (hwTelemetryReceiver, keep freshest HardwareTelemetryPacket)
-  |               '-- applyHardwareTelemetry():
-  |                     |-- Compute pose tracking offset (commandedRel - measuredRel) -> GspFeedback
-  |                     |-- Gate load-cell forces on contactActive != 0 (raw forces retained for UI display)
-  |                     '-- Inject telemetry and feedback into DynamicsEngine
-  |
-  |-- [Step 2]  If running: DynamicsEngine::step(0.001)
-  |               |-- 2.1 Sum routed platform contact wrenches + NGC thruster wrenches
-  |               |-- 2.2 m_chaser.move(chaserTotalFT, 0.001)    [Symplectic Euler 6-DOF + quat normalize]
-  |               |-- 2.3 m_target.move(targetTotalFT, 0.001)    [Symplectic Euler 6-DOF + quat normalize]
-  |               |-- 2.4 m_poseComputation.compute(chaser, target, gspFeedback)  [SIL vs HIL pose]
-  |               |-- 2.5 m_relativeKinematics.compute(chaser, target)            [RelativeState Y]
-  |               '-- 2.6 TelemetryAccumulator + CsvLogger::log(entry)            [Async disk queue]
-  |
-  |-- [Step 2b] Every 2 ticks (500 Hz): buildHardwareCommand(TRACK_POSE) -> UDP :5006
-  |-- [Step 3]  Every 8 ticks (125 Hz): pack clamped VdeState + SpacecraftState -> UDP :5002
-  |-- [Step 4]  Every 500 running steps (2 Hz): print position, closing rate, and yaw to stdout
-  '-- [Step 5]  Hybrid wait: std::this_thread::yield() (>200 us left), spin-wait last <=200 us
-```
+Every iteration of the `1000 Hz` loop in `dynamics_engine_main.cpp` executes the sequence below:
+
+![Dynamics Engine 1 ms Cycle Execution Flow](./images/dynamics-1ms-cycle.jpg)
+
+1. **Poll UI Commands (`UDP :5001`):** Non-blocking read of `RunConfigPacket` (sent by `vde_sim` on startup and on user clicks like `START SIM`, `RESET`, `RELOAD XML`, or parameter edits).
+2. **Drain VDE Hardware Telemetry (`UDP :5005`):** Keep only the newest valid `225 B` `HardwareTelemetryPacket`, compute platform tracking lag (`commanded - measured`), and gate load-cell wrenches on `contactActive != 0`.
+3. **Advance Physics (`DynamicsEngine::step(0.001)`):** When running, sum forces/torques, propagate Chaser & Target 6-DOF states, compute poses and relative docking state, and push a row to `CsvLogger`.
+4. **Broadcast Outputs:** Every `2 ms` (`500 Hz`), send `HardwareCommandPacket` to `:5006`. Every `8 ms` (`125 Hz`), send `StatePacket` to `vde_sim` on `:5002`.
+5. **Hybrid 1 ms Wait Loop:** Yield CPU while `> 200 us` remain in the cycle, then spin-wait on `steady_clock` for the final `<= 200 us`.
 
 ---
 
@@ -51,25 +34,39 @@ dynamics_engine_main.cpp (1000 Hz while loop, steady_clock)
 
 ---
 
-## 3. Physics Equations & C++ Mapping
+## 3. Physics Equations & Where Every Input Comes From
 
-### 3.1 Net Wrench Summation (`DynamicsEngine.cpp`)
+### 3.1 Net Force & Torque Summation (`DynamicsEngine.cpp`)
 
-`DynamicsEngine::step()` sums incoming platform sensor loads (`GSP` for Chaser, `FSP` for Target under standard configuration) with active thruster/guidance commands (`m_ngcForces`):
+Before moving either spacecraft, `DynamicsEngine::step()` combines two inputs for each body (`i` = Chaser or Target):
 
-$$\vec{F}_{\text{total},i} = \vec{F}_{\text{sensor},i} + \vec{F}_{\text{ngc},i}, \qquad \vec{\tau}_{\text{total},i} = \vec{\tau}_{\text{sensor},i} + \vec{\tau}_{\text{ngc},i} \qquad (i \in \{\text{Chaser}, \text{Target}\})$$
+- **Sensor contact loads (`F_sensor`, `tau_sensor`):** Read from `m_currentTelemetry`, which arrives over UDP `:5005` (`HardwareTelemetryPacket`, `225 B`) from the physical VDE load cells when `contactActive != 0`. Under standard mounting (`<framemapping>default</framemapping>`), Ground Stewart Platform (`GSP`) loads act on Chaser and Flight Stewart Platform (`FSP`) loads act on Target.
+- **Guidance thruster loads (`F_ngc`, `tau_ngc`):** Read from `m_ngcForces[0]` (Chaser) and `m_ngcForces[1]` (Target), injected via `DynamicsEngine::setNgcForces()` (`0` during unforced approach).
+
+```math
+\vec{F}_{\mathrm{total},i} = \vec{F}_{\mathrm{sensor},i} + \vec{F}_{\mathrm{ngc},i}, \qquad \vec{\tau}_{\mathrm{total},i} = \vec{\tau}_{\mathrm{sensor},i} + \vec{\tau}_{\mathrm{ngc},i}
+```
 
 ### 3.2 Translational Motion — Newton's 2nd Law (`SpacecraftDynamics.cpp`)
 
-`SpacecraftDynamics::move(const ForceTorque& w, double dt)` validates $m > 0$ (`m_mass > 0.0`) and $dt > 0$, pre-computes $m^{-1}$ (`invMass = 1.0 / m_mass`), and integrates translation using **Semi-Implicit (Symplectic) Euler**:
+Inside `SpacecraftDynamics::move(const ForceTorque& w, double dt)` (called separately for `m_chaser` and `m_target`):
+- **`m` (`m_mass`):** Loaded from `simulation_config.xml` (`<masskg>`, default `50.0 kg` Chaser / `100.0 kg` Target) via `setup()`, or updated live via UDP `RunConfigPacket`.
+- **`F_total` (`w.force`):** Net force computed in Step 3.1.
+- **`v(t)` and `r(t)` (`m_state.velocity`, `m_state.pose.position`):** Initialized from XML (`<initialvelocity>`, `<initialposition>` converted from `mm` to `m`) at `T = 0.0 s`, then carried forward step-to-step (`dt = 0.001 s`).
 
-$$\vec{a}(t) = \frac{\vec{F}_{\text{total}}}{m}$$
+First, linear acceleration is computed using pre-inverted mass (`invMass = 1.0 / m_mass`), velocity is updated (`v(t + dt)`), and position immediately uses that **newly updated velocity** (**Semi-Implicit / Symplectic Euler**):
 
-$$\vec{v}(t + dt) = \vec{v}(t) + \vec{a}(t)\,dt$$
+```math
+\vec{a}(t) = \frac{\vec{F}_{\mathrm{total}}}{m}
+```
 
-$$\vec{r}(t + dt) = \vec{r}(t) + \vec{v}(t + dt)\,dt$$
+```math
+\vec{v}(t + dt) = \vec{v}(t) + \vec{a}(t)\,dt
+```
 
-Note that $\vec{r}(t + dt)$ uses the **newly updated velocity** $\vec{v}(t + dt)$, which makes the integrator symplectic.
+```math
+\vec{r}(t + dt) = \vec{r}(t) + \vec{v}(t + dt)\,dt
+```
 
 ```cpp
 // SpacecraftDynamics.cpp
@@ -85,21 +82,32 @@ m_state.pose.position.y += m_state.velocity.y * dt;
 m_state.pose.position.z += m_state.velocity.z * dt;
 ```
 
-**Why Semi-Implicit (Symplectic) Euler at `1000 Hz`?**
-- **Vs. Explicit Euler:** Standard explicit Euler uses old velocity $\vec{v}(t)$ for position updates, injecting artificial mechanical energy on every tick and destabilizing oscillatory or orbital motion. Using $\vec{v}(t + dt)$ preserves phase-space volume and bounds energy drift cleanly.
-- **Vs. RK4:** RK4 requires four sub-step force evaluations per tick and cannot sub-sample discrete `500 Hz` external hardware telemetry mid-step. At $dt = 0.001\text{ s}$, single-step Symplectic Euler truncation error is already $\mathcal{O}(dt^2) \approx 10^{-6}$ while running in sub-microsecond time inside the $1\text{ ms}$ cycle budget.
+**Why Semi-Implicit (Symplectic) Euler at `1000 Hz` instead of Explicit Euler or RK4?**
+- **Vs. Explicit Euler:** Explicit Euler uses the old velocity `v(t)` to update position, which injects artificial mechanical energy each tick and causes motion to drift/grow. Updating position with `v(t + dt)` conserves energy cleanly.
+- **Vs. RK4:** RK4 needs 4 intermediate force evaluations inside one `1 ms` step, which cannot sub-sample discrete `500 Hz` external hardware packets mid-step. At `dt = 0.001 s`, single-step Symplectic Euler truncation error is already `O(dt^2) ~ 1e-6` while running in well under one microsecond.
 
 ### 3.3 Rotational Dynamics — Euler's Equations (`SpacecraftDynamics.cpp`)
 
-In each spacecraft's principal body frame with diagonal inertia tensor $\mathbf{I} = \text{diag}(I_{xx}, I_{yy}, I_{zz})$ (guarded for $I_* > 10^{-9}$) and body angular velocity $\vec{\omega} = [\omega_x, \omega_y, \omega_z]^T$:
+Still inside `SpacecraftDynamics::move()`:
+- **Inertia tensor `I` (`m_inertia`):** Principal diagonal moments `I_xx, I_yy, I_zz` (`m[0], m[4], m[8]`) loaded from `<inertia>` in `simulation_config.xml` (or updated via `RunConfigPacket`). Values `<= 1e-9` guard against division by zero.
+- **Net torque `tau_total` (`w.torque`):** From Step 3.1 (`sensor + ngc`).
+- **Angular velocity `omega` (`m_state.angularRate`):** Initialized from `<initialangularvelocity>` in XML (`wx, wy, wz` in `rad/s`, `0` by default) and propagated each step.
 
-$$\vec{\tau}_{\text{total}} = \mathbf{I}\dot{\vec{\omega}} + \vec{\omega} \times (\mathbf{I}\vec{\omega}) \implies \dot{\vec{\omega}} = \mathbf{I}^{-1}\left(\vec{\tau}_{\text{total}} - \vec{\omega} \times (\mathbf{I}\vec{\omega})\right)$$
+Euler's rigid-body rotational equation in the principal body frame accounts for both applied torque and gyroscopic cross-coupling (`omega x (I * omega)`):
 
-Expanding component-wise gives the angular accelerations $(\alpha_x, \alpha_y, \alpha_z)$ and updated angular rate $\vec{\omega}(t + dt)$:
+```math
+\vec{\tau}_{\mathrm{total}} = \mathbf{I}\dot{\vec{\omega}} + \vec{\omega} \times (\mathbf{I}\vec{\omega}) \implies \dot{\vec{\omega}} = \mathbf{I}^{-1}\left(\vec{\tau}_{\mathrm{total}} - \vec{\omega} \times (\mathbf{I}\vec{\omega})\right)
+```
 
-$$\alpha_x = \frac{\tau_x - (I_{zz} - I_{yy})\,\omega_y\,\omega_z}{I_{xx}}, \qquad \alpha_y = \frac{\tau_y - (I_{xx} - I_{zz})\,\omega_z\,\omega_x}{I_{yy}}, \qquad \alpha_z = \frac{\tau_z - (I_{yy} - I_{xx})\,\omega_x\,\omega_y}{I_{zz}}$$
+Expanding into individual `X, Y, Z` scalar axes gives angular accelerations `alpha_x, alpha_y, alpha_z`, which integrate directly into the new angular velocity `omega(t + dt)`:
 
-$$\vec{\omega}(t + dt) = \vec{\omega}(t) + \vec{\alpha}\,dt$$
+```math
+\alpha_x = \frac{\tau_x - (I_{zz} - I_{yy})\,\omega_y\,\omega_z}{I_{xx}}, \qquad \alpha_y = \frac{\tau_y - (I_{xx} - I_{zz})\,\omega_z\,\omega_x}{I_{yy}}, \qquad \alpha_z = \frac{\tau_z - (I_{yy} - I_{xx})\,\omega_x\,\omega_y}{I_{zz}}
+```
+
+```math
+\vec{\omega}(t + dt) = \vec{\omega}(t) + \vec{\alpha}\,dt
+```
 
 ```cpp
 // SpacecraftDynamics.cpp
@@ -114,31 +122,35 @@ m_state.angularRate.z += alphaZ * dt;
 
 ### 3.4 Attitude Kinematics & Re-Normalization (`SpacecraftDynamics.cpp`)
 
-Unit quaternion $q = [w, x, y, z]^T$ updates from body angular velocity $\vec{\omega} = [\omega_x, \omega_y, \omega_z]^T$ without gimbal lock:
+To track 3D orientation without Euler gimbal lock, `m_state.pose.orientation` holds unit quaternion `q = [w, x, y, z]^T` (initialized to identity `[1, 0, 0, 0]` at `T = 0.0 s`) and evolves from the body angular velocity `omega = [omega_x, omega_y, omega_z]^T` updated in Step 3.3:
 
-$$
+```math
 \dot{q} = \frac{1}{2}\,q \otimes \vec{\omega} = \frac{1}{2} \begin{bmatrix}
 -x\omega_x - y\omega_y - z\omega_z \\
  w\omega_x + y\omega_z - z\omega_y \\
  w\omega_y - x\omega_z + z\omega_x \\
  w\omega_z + x\omega_y - y\omega_x
 \end{bmatrix}
-$$
+```
 
-$$q_{\text{raw}} = q(t) + \dot{q}\,dt, \qquad q(t + dt) = \frac{q_{\text{raw}}}{\lVert q_{\text{raw}} \rVert} \quad (\text{when } \lVert q_{\text{raw}} \rVert > 10^{-12})$$
+```math
+q_{\mathrm{raw}} = q(t) + \dot{q}\,dt, \qquad q(t + dt) = \frac{q_{\mathrm{raw}}}{\lVert q_{\mathrm{raw}} \rVert} \quad (\mathrm{when}\ \lVert q_{\mathrm{raw}} \rVert > 10^{-12})
+```
 
-Re-normalizing every millisecond prevents floating-point drift from skewing rotation matrices over long runs.
+Normalizing `q_raw` after every millisecond ensures floating-point rounding over tens of thousands of steps never stretches or skews rotations.
 
 ---
 
 ## 4. Hardware Presence Detection & Pose Blending (`SpacecraftPoseComputation.cpp`)
 
-`SpacecraftPoseComputation::compute(chaser, target, gspFeedback)` operates identically in standalone software runs (`SIL`) and live testbed runs (`HIL`) using `kMinQuatNormSq = 0.5` (`Types.hpp`, halfway between $0.0$ uninitialized feedback and $1.0$ unit quaternion):
+`SpacecraftPoseComputation::compute(chaser, target, gspFeedback)` checks `m_latestGspFeedback` (populated from `HardwareTelemetryPacket.measuredRelativePose` in `applyHardwareTelemetry()`). It uses `kMinQuatNormSq = 0.5` (`Types.hpp`, halfway between `0.0` uninitialized feedback and `1.0` valid unit quaternion):
 
-$$\lVert q \rVert^2 = q_w^2 + q_x^2 + q_y^2 + q_z^2$$
+```math
+\lVert q \rVert^2 = q_w^2 + q_x^2 + q_y^2 + q_z^2
+```
 
-- **Software Mode ($\lVert q \rVert^2 \le 0.5$):** No hardware telemetry present; returns pure integrated poses $\{c.\text{pose},\, t.\text{pose}\}$.
-- **Hardware Mode ($\lVert q \rVert^2 > 0.5$):** `applyHardwareTelemetry()` computes tracking lag $\Delta\vec{p} = \vec{r}_{\text{rel,cmd}} - \vec{r}_{\text{rel,meas}}$ and `compute()` offsets Target position so kinematics and visualization track real platform response:
+- **Software Mode (`||q||^2 <= 0.5`):** No hardware telemetry has arrived; returns the pure mathematical poses `{c.pose, t.pose}`.
+- **Hardware Mode (`||q||^2 > 0.5`):** Live unit-quaternion hardware telemetry is active. `applyHardwareTelemetry()` sets `f.pose.position` to the physical tracking offset (`commandedRelPos - measuredRelPos`), and `compute()` adds that offset to Target position so the output reflects real platform lag:
 
 ```cpp
 // SpacecraftPoseComputation.cpp
@@ -156,18 +168,22 @@ return std::array<Pose, 2>{c.pose, t.pose};
 
 ## 5. Relative Docking Kinematics (`RelativeKinematics.cpp`)
 
-`RelativeKinematics::compute(chaser, target)` outputs the 14-element relative state `RelativeState` sent to hardware (`:5006`) and UI (`:5002`):
+Using the updated `BodyState` objects from `m_chaser` and `m_target`, `RelativeKinematics::compute(chaser, target)` calculates the 14-element relative state `RelativeState` streamed out to hardware (`:5006`), UI (`:5002`), and CSV (`CsvLogger`):
 
-$$\vec{r}_{\text{rel}} = \vec{r}_{\text{chaser}} - \vec{r}_{\text{target}}, \qquad \vec{v}_{\text{rel}} = \vec{v}_{\text{chaser}} - \vec{v}_{\text{target}}$$
+```math
+\vec{r}_{\mathrm{rel}} = \vec{r}_{\mathrm{chaser}} - \vec{r}_{\mathrm{target}}, \qquad \vec{v}_{\mathrm{rel}} = \vec{v}_{\mathrm{chaser}} - \vec{v}_{\mathrm{target}}
+```
 
-$$q_{\text{target}}^* = \begin{bmatrix} q_{t,w} & -q_{t,x} & -q_{t,y} & -q_{t,z} \end{bmatrix}^T, \qquad q_{\text{rel}} = q_{\text{target}}^* \otimes q_{\text{chaser}}$$
+```math
+q_{\mathrm{target}}^* = \begin{bmatrix} q_{t,w} & -q_{t,x} & -q_{t,y} & -q_{t,z} \end{bmatrix}^T, \qquad q_{\mathrm{rel}} = q_{\mathrm{target}}^* \otimes q_{\mathrm{chaser}}
+```
 
-$$
-\vec{\omega}_{\text{rel}} = \vec{\omega}_{\text{chaser}} - \vec{\omega}_{\text{target}}, \qquad \dot{q}_{\text{rel}} = \frac{1}{2}\,q_{\text{rel}} \otimes \begin{bmatrix}
+```math
+\vec{\omega}_{\mathrm{rel}} = \vec{\omega}_{\mathrm{chaser}} - \vec{\omega}_{\mathrm{target}}, \qquad \dot{q}_{\mathrm{rel}} = \frac{1}{2}\,q_{\mathrm{rel}} \otimes \begin{bmatrix}
 0 \\
-\vec{\omega}_{\text{rel}}
+\vec{\omega}_{\mathrm{rel}}
 \end{bmatrix}
-$$
+```
 
 ```cpp
 // RelativeKinematics.cpp
@@ -184,7 +200,7 @@ rel.pose.orientation = multiplyQuaternions(targetInv, chaser.pose.orientation);
 
 ## 6. Pre-Contact Noise Gating & Closed-Loop Contact Physics (`dynamics_engine_main.cpp`)
 
-Physical VDE load-cell sensors carry small baseline measurement noise even in open space prior to mechanical docking. `applyHardwareTelemetry()` handles this without corrupting approach trajectories:
+Physical VDE load-cell sensors carry small baseline measurement noise even in open space prior to mechanical docking. `applyHardwareTelemetry()` prevents that noise from drifting the approach trajectory:
 
 ```cpp
 // dynamics_engine_main.cpp
@@ -197,8 +213,8 @@ if (hwPkt.contactActive != 0) {
 }
 ```
 
-1. **Free Approach (`contactActive == 0`):** Raw load-cell noise is displayed live on `vde_sim` force gauges, while zero contact force is injected into `DynamicsEngine` so pre-contact motion stays unperturbed.
-2. **Impact & Rebound (`contactActive != 0`):** When physical docking interfaces meet, `gspForceTorque` and `fspForceTorque` pass straight into `DynamicsEngine::step()`. Newton's 2nd law decelerates the Chaser, reverses approach velocity cleanly, and commands the hardware platform to retract on `:5006` until contact opens (`contactActive = 0`).
+1. **Free Approach (`contactActive == 0`):** Raw load-cell noise is displayed live on `vde_sim` force gauges, while zero contact force enters `DynamicsEngine` so pre-contact motion remains unperturbed.
+2. **Impact & Rebound (`contactActive != 0`):** When physical docking interfaces meet, `gspForceTorque` and `fspForceTorque` pass straight into `DynamicsEngine::step()`. Newton's 2nd law decelerates the Chaser, reverses approach velocity cleanly, and commands the hardware platform to retract on `:5006` until separation opens (`contactActive = 0`).
 
 ---
 

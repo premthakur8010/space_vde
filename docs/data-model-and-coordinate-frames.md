@@ -16,8 +16,8 @@ struct EulerAngles { double roll{0.0}, pitch{0.0}, yaw{0.0}; };     // Intrinsic
 ```
 
 Key design rules:
-- **Quaternion-Only Attitude State:** Simulation dynamics integrate unit quaternions ($\lVert q \rVert = 1.0$) rather than Euler angles, eliminating gimbal lock at pitch $= \pm 90^\circ$. Euler angles are derived on demand via `RelativeState::toEuler()` or `quatToEuler()` strictly for human display and CSV diagnostics.
-- **Scalar-First Quaternions:** $w = \cos(\theta / 2)$ is always stored before vector $(x, y, z) = \hat{u}\sin(\theta / 2)$.
+- **Quaternion-Only Attitude State:** Simulation dynamics integrate unit quaternions (`||q|| = 1.0`) rather than Euler angles, eliminating gimbal lock at `pitch = +/- 90 deg`. Euler angles are derived on demand via `RelativeState::toEuler()` or `quatToEuler()` strictly for human display and CSV diagnostics.
+- **Scalar-First Quaternions:** Scalar `w = cos(theta / 2)` is always stored before vector `(x, y, z) = u * sin(theta / 2)`.
 - **Single Canonical `Pose`:** Position and orientation live together inside `Pose` so translation and rotation never desynchronize.
 
 ### 1.2 Pose, Wrench & Simulation States
@@ -67,23 +67,16 @@ OpenGL 3D rendering in `vde_sim` uses `1 GL unit = 1 mm` (`kOpenGlUnitsPerMm = 1
 ## 3. Active Coordinate Frames
 
 ### 3.1 Simulation Docking Frame (Right-Handed)
-All dynamics and HIL packets use one consistent right-handed frame:
 
-```text
-          +Y (Up)
-           ^
-           |
-           +--------> +X (Forward Docking Axis: Chaser 100 mm ---> Target 650 mm)
-          /
-         v
-        +Z (Right, completing X x Y = Z)
-```
+All dynamics equations, relative state vectors, and HIL packets use one consistent right-handed frame (`+X` forward along the docking axis, `+Y` up, `+Z` right):
 
-- **Chaser Initial Position (`D_C`):** Default $(0.100,\; 0.0,\; 0.0)\text{ m}$ (`100 mm`), moving along $+X$ at $+0.05\text{ m/s}$.
-- **Target Initial Position (`D_T`):** Default $(0.650,\; 0.0,\; 0.0)\text{ m}$ (`650 mm`), stationary at $(0,\; 0,\; 0)\text{ m/s}$.
+![Simulation Docking Coordinate Frame](./images/simulation-frame.jpg)
+
+- **Chaser Initial Position (`D_C`):** Default `(0.100, 0.0, 0.0) m` (`100 mm`), moving along `+X` at `+0.05 m/s`.
+- **Target Initial Position (`D_T`):** Default `(0.650, 0.0, 0.0) m` (`650 mm`), stationary at `(0, 0, 0) m/s`.
 - **Relative Docking Frame (`RelativeState`):**
-  - $\vec{r}_{\text{rel}} = \vec{r}_{\text{chaser}} - \vec{r}_{\text{target}}$ starts at $-0.550\text{ m}$ (`550 mm` gap) and reaches $0.000\text{ m}$ at docking contact. Positive $r_{\text{rel},x} > 0$ represents contact compression.
-  - The UI Spacecraft View renders the Target centered at the origin $(0,\; 0,\; 0)$ and positions the Chaser using $\vec{r}_{\text{rel}}$.
+  - `r_rel = r_chaser - r_target` starts at `-0.550 m` (`550 mm` gap) and reaches `0.000 m` at docking contact. Positive `r_rel,x > 0` represents contact compression.
+  - The UI Spacecraft View renders the Target centered at the origin `(0, 0, 0)` and positions the Chaser using `r_rel`.
 
 *(An earlier intermediate 4-matrix `FrameTransformation` layer was retired because direct simulation-frame propagation plus VDE hardware mapping proved cleaner and eliminated redundant matrix passes.)*
 
@@ -91,47 +84,51 @@ All dynamics and HIL packets use one consistent right-handed frame:
 
 ### 3.2 Physical VDE Testbed Frame (`B_sp -> P_sp`)
 
-In the physical laboratory VDE rig, the spacecraft horizontal docking axis ($+X$) corresponds to **vertical upward platform travel ($+Z_{\text{vde}}$)** from the fixed floor base `B_sp (0,0,0)` toward the overhead gantry `O_sp` (`P_sp` = moving top plate).
+In the physical laboratory VDE rig, the spacecraft horizontal docking axis (`+X`) corresponds to **vertical upward platform travel (`+Z_vde`)** from the fixed floor base `B_sp (0, 0, 0)` toward the overhead gantry `O_sp` (`P_sp` = moving top plate):
+
+![Physical VDE Testbed Frame Mapping (B_sp to P_sp)](./images/bsp-to-psp-frames.jpg)
 
 Before streaming `StatePacket.vde` to `vde_sim`, `dynamics_engine_main.cpp` maps and clamps relative motion into the mechanical travel envelope of the VDE hexapod:
 
-$$
-z_{\max,\text{vde}} = \begin{cases}
-r_{\text{target},x}, & r_{\text{target},x} > 0 \\
-0.650, & \text{otherwise}
+```math
+z_{\max,\mathrm{vde}} = \begin{cases}
+r_{\mathrm{target},x}, & r_{\mathrm{target},x} > 0 \\
+0.650, & \mathrm{otherwise}
 \end{cases}, \qquad
-z_{\text{raw,vde}} = \begin{cases}
-r_{\text{chaser},x}, & r_{\text{target},x} > 0 \\
-0.650 + r_{\text{rel},x}, & \text{otherwise}
+z_{\mathrm{raw,vde}} = \begin{cases}
+r_{\mathrm{chaser},x}, & r_{\mathrm{target},x} > 0 \\
+0.650 + r_{\mathrm{rel},x}, & \mathrm{otherwise}
 \end{cases}
-$$
+```
 
-$$x_{\text{vde}} = \text{clamp}(r_{\text{rel},y},\, -0.100,\, +0.100)\text{ m}, \quad y_{\text{vde}} = \text{clamp}(r_{\text{rel},z},\, -0.100,\, +0.100)\text{ m}, \quad z_{\text{vde}} = \text{clamp}(z_{\text{raw,vde}},\, 0.0,\, z_{\max,\text{vde}})\text{ m}$$
+```math
+x_{\mathrm{vde}} = \mathrm{clamp}(r_{\mathrm{rel},y},\, -0.100,\, +0.100)\ \mathrm{m}, \quad y_{\mathrm{vde}} = \mathrm{clamp}(r_{\mathrm{rel},z},\, -0.100,\, +0.100)\ \mathrm{m}, \quad z_{\mathrm{vde}} = \mathrm{clamp}(z_{\mathrm{raw,vde}},\, 0.0,\, z_{\max,\mathrm{vde}})\ \mathrm{m}
+```
 
-$$
-\vec{v}_{\text{vde}} = \begin{bmatrix}
-v_{\text{rel},y} \\
-v_{\text{rel},z} \\
-v_{\text{rel},x}
+```math
+\vec{v}_{\mathrm{vde}} = \begin{bmatrix}
+v_{\mathrm{rel},y} \\
+v_{\mathrm{rel},z} \\
+v_{\mathrm{rel},x}
 \end{bmatrix}, \qquad
 \begin{bmatrix}
-\phi_{\text{vde}} \\
-\theta_{\text{vde}} \\
-\psi_{\text{vde}}
+\phi_{\mathrm{vde}} \\
+\theta_{\mathrm{vde}} \\
+\psi_{\mathrm{vde}}
 \end{bmatrix} =
 \begin{bmatrix}
-\text{clamp}(\theta_{\text{rel}},\, -0.087,\, +0.087) \\
-\text{clamp}(\psi_{\text{rel}},\, -0.087,\, +0.087) \\
-\text{clamp}(\phi_{\text{rel}},\, -0.174,\, +0.174)
-\end{bmatrix}\text{ rad}, \qquad
-\dot{\vec{\Theta}}_{\text{vde}} = \begin{bmatrix}
+\mathrm{clamp}(\theta_{\mathrm{rel}},\, -0.087,\, +0.087) \\
+\mathrm{clamp}(\psi_{\mathrm{rel}},\, -0.087,\, +0.087) \\
+\mathrm{clamp}(\phi_{\mathrm{rel}},\, -0.174,\, +0.174)
+\end{bmatrix}\ \mathrm{rad}, \qquad
+\dot{\vec{\Theta}}_{\mathrm{vde}} = \begin{bmatrix}
 \Delta\omega_y \\
 \Delta\omega_z \\
 \Delta\omega_x
 \end{bmatrix}
-$$
+```
 
-Mechanical clamp bounds correspond to $\pm 100\text{ mm}$ lateral sway, $[0,\, 650]\text{ mm}$ vertical approach, $\pm 5^\circ$ ($\pm 0.087\text{ rad}$) roll/pitch tilt, and $\pm 10^\circ$ ($\pm 0.174\text{ rad}$) yaw.
+Mechanical clamp bounds correspond to `+/- 100 mm` lateral sway, `[0, 650] mm` vertical approach, `+/- 5 deg` (`+/- 0.087 rad`) roll/pitch tilt, and `+/- 10 deg` (`+/- 0.174 rad`) yaw.
 
 Under standard mounting (`<framemapping>default</framemapping>`), Ground Stewart Platform (`GSP`) load-cell forces act on Chaser and overhead (`FSP`) forces act on Target.
 
@@ -139,21 +136,27 @@ Under standard mounting (`<framemapping>default</framemapping>`), Ground Stewart
 
 ## 4. Rotation Conversions (`MathUtils.hpp`)
 
-Quaternion $\leftrightarrow$ Euler conversions follow intrinsic $Z\text{-}Y\text{-}X$ order (Yaw $\psi$ $\to$ Pitch $\theta$ $\to$ Roll $\phi$):
+Quaternion <-> Euler conversions follow intrinsic `Z-Y-X` order (Yaw `psi` -> Pitch `theta` -> Roll `phi`):
 
-**Quaternion $\to$ Euler (`quatToEuler`):**
+**Quaternion to Euler (`quatToEuler`):**
 
-$$\psi = \operatorname{atan2}\!\left(2(wz + xy),\; 1 - 2(y^2 + z^2)\right)$$
+```math
+\psi = \mathrm{atan2}\left(2(wz + xy),\; 1 - 2(y^2 + z^2)\right)
+```
 
-$$\theta = \arcsin\!\left(\text{clamp}\!\left(2(wy - zx),\; -1,\; +1\right)\right)$$
+```math
+\theta = \arcsin\left(\mathrm{clamp}\left(2(wy - zx),\; -1,\; +1\right)\right)
+```
 
-$$\phi = \operatorname{atan2}\!\left(2(wx + yz),\; 1 - 2(x^2 + y^2)\right)$$
+```math
+\phi = \mathrm{atan2}\left(2(wx + yz),\; 1 - 2(x^2 + y^2)\right)
+```
 
-**Euler $\to$ Quaternion (`eulerToQuat`, $q = q_{\psi} \otimes q_{\theta} \otimes q_{\phi}$):**
+**Euler to Quaternion (`eulerToQuat`, where `q = q_yaw * q_pitch * q_roll`):**
 
-With $c_r = \cos(\phi/2),\; s_r = \sin(\phi/2),\; c_p = \cos(\theta/2),\; s_p = \sin(\theta/2),\; c_y = \cos(\psi/2),\; s_y = \sin(\psi/2)$:
+Using half-angles `c_r = cos(phi/2)`, `s_r = sin(phi/2)`, `c_p = cos(theta/2)`, `s_p = sin(theta/2)`, `c_y = cos(psi/2)`, and `s_y = sin(psi/2)`:
 
-$$
+```math
 q = \begin{bmatrix}
 w \\
 x \\
@@ -165,4 +168,4 @@ s_r c_p c_y - c_r s_p s_y \\
 c_r s_p c_y + s_r c_p s_y \\
 c_r c_p s_y - s_r s_p c_y
 \end{bmatrix}
-$$
+```

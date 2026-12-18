@@ -20,21 +20,9 @@ Operational events are routed through `Logger::getInstance()` (`Logger.hpp` / `L
 ## 2. Asynchronous CSV Telemetry (`CsvLogger`)
 
 ### Why Logging Runs on a Background Thread
-Performing synchronous disk writes inside the `1000 Hz` physics loop risks `5–50 ms` OS stalls from filesystem journaling, buffer flushes, or antivirus scanners. `CsvLogger` isolates the real-time loop using a **Producer-Consumer queue**:
+Performing synchronous disk writes inside the `1000 Hz` physics loop risks `5–50 ms` OS stalls from filesystem journaling, buffer flushes, or antivirus scanners. `CsvLogger` isolates the real-time loop using a **Producer-Consumer queue** so the `1000 Hz` thread only pushes a lightweight snapshot in memory while a background writer thread handles disk I/O:
 
-```text
-[1000 Hz Physics Thread]                           [Background Writer Thread]
-DynamicsEngine::step(0.001)
-  |-> TelemetryAccumulator::addSample(...)
-  |-> When m_sampleCount >= logDecimation:
-        CsvLogger::log(entry)  --[~50 ns push]-->  [std::queue<QueueItem> (cap = 20,000)]
-                                                             |
-                                                 Wakes via notify_one() or 20 ms timeout
-                                                 Drains up to 128 rows per lock
-                                                             |
-                                                             v
-                                                 Formats & flushes batch to disk
-```
+![Asynchronous CSV Logger Architecture](./images/csv-logger.jpg)
 
 - **Decimation (`TelemetryAccumulator`):** Caches every `1 ms` step (`Chaser`, `Target`, `RelativeState`) and emits a `TelemetryLogEntry` snapshot every `<logdecimation>` ticks (`1` = `1000 Hz` default; `10` = `100 Hz`).
 - **Bounded Memory (`kMaxQueueCapacity = 20000`):** Holds `20 s` of full `1 kHz` telemetry in RAM. If storage stalls longer, the oldest queued row is dropped so memory stays bounded.

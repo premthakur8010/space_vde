@@ -30,40 +30,53 @@ This lets operators inspect a recorded CSV on both 3D viewports together or repl
 
 ## 3. Playback Stepping & Interpolation
 
-On every `120 Hz` render frame (`AppState::update(frameDtS)`):
-
 ### 3.1 Clock Advance (`ReplayPlayer::update`)
 
-$$t_{\text{play}} \leftarrow \min\!\left(t_{\text{play}} + \Delta t_{\text{frame}} \cdot s,\; T_{\text{duration}}\right)$$
+On every `120 Hz` render frame (`dt_frame ≈ 8.33 ms`, scaled by playback speed `s`), `ReplayPlayer` advances the playback timestamp:
 
-When $t_{\text{play}} \ge T_{\text{duration}}$, playback pauses automatically at the end of the recording.
+```math
+t_{\mathrm{play}} \leftarrow \min\left(t_{\mathrm{play}} + \Delta t_{\mathrm{frame}} \cdot s,\; T_{\mathrm{duration}}\right)
+```
 
-### 3.2 $\mathcal{O}(\log N)$ Frame Lookup (`ReplayPlayer::snapshot`)
+When `t_play >= T_duration`, playback pauses automatically at the end of the recording.
 
-Uses `std::lower_bound` on `m_frames` to find bracketing frames $[a, b]$ around $t_{\text{play}}$ with normalized interpolation weight $\alpha$:
+### 3.2 Frame Lookup & Why Interpolation Exists (`ReplayPlayer::snapshot`)
 
-$$\alpha = \text{clamp}\!\left(\frac{t_{\text{play}} - t_a}{t_b - t_a},\; 0,\; 1\right)$$
+`ReplayPlayer::snapshot()` uses `std::lower_bound` (`O(log N)` binary search) on `m_frames` to find the recorded CSV row just before (`a`) and just after (`b`) the current render timestamp `t_play`, and blends between them using weight `alpha`:
 
-### 3.3 Interpolation
+```math
+\alpha = \mathrm{clamp}\left(\frac{t_{\mathrm{play}} - t_a}{t_b - t_a},\; 0,\; 1\right)
+```
 
-For vectors & Euler angles (`chaserPosM`, `targetPosM`, `relPosM`, `relVelMS`, `relEulerRad`):
+**Why does `ReplayPlayer` interpolate between `a` and `b`?**
+- **Display-rate mismatch:** `vde_sim` draws the screen at `120 Hz` (every `~8.333 ms`), so `t_play` rarely falls on an exact `1 ms` CSV timestamp (`t = 0.008000 s` vs. `0.008333 s`).
+- **Variable playback speed & decimation:** When replaying at `0.5x` slow motion, or when a file was logged with `<logdecimation>10</logdecimation>` (`100 Hz`, one row every `10 ms`), stepping rigidly from row to row without blending causes choppy 3D motion on screen.
+- **Exactness at default `1000 Hz` logging:** Because `simulation_config.xml` defaults to `<logdecimation>1</logdecimation>` (`1 ms` resolution), neighboring rows `a` and `b` are only `0.05 mm` apart at `0.05 m/s`. Blending across that sub-millisecond fraction keeps playback visually smooth at `120 Hz` while staying true to the recorded trajectory.
 
-$$\vec{x}(\alpha) = \vec{x}_a + \alpha\left(\vec{x}_b - \vec{x}_a\right)$$
+### 3.3 Interpolation Equations
 
-For quaternions (`chaserQuat`, `targetQuat`) via **shortest-arc normalized linear interpolation (`nlerpQuat`)**, ensuring rotations never traverse $> 180^\circ$ across antipodal hemispheres:
+For position, velocity, and Euler angle vectors (`chaserPosM`, `targetPosM`, `relPosM`, `relVelMS`, `relEulerRad`), values blend linearly from frame `a` to frame `b`:
 
-$$
+```math
+\vec{x}(\alpha) = \vec{x}_a + \alpha\left(\vec{x}_b - \vec{x}_a\right)
+```
+
+For attitude quaternions (`chaserQuat`, `targetQuat`), `ReplayPlayer` uses **shortest-arc normalized linear interpolation (`nlerpQuat`)**, flipping the sign of `q_b` if the dot product is negative so the mesh never spins more than `180 deg` around the sphere:
+
+```math
 \sigma = \begin{cases}
 -1, & q_a \cdot q_b < 0 \\
-+1, & \text{otherwise}
++1, & \mathrm{otherwise}
 \end{cases}
-$$
+```
 
-$$q_{\text{mix}} = q_a + \alpha\left(\sigma q_b - q_a\right), \qquad q(\alpha) = \frac{q_{\text{mix}}}{\lVert q_{\text{mix}} \rVert}$$
+```math
+q_{\mathrm{mix}} = q_a + \alpha\left(\sigma q_b - q_a\right), \qquad q(\alpha) = \frac{q_{\mathrm{mix}}}{\lVert q_{\mathrm{mix}} \rVert}
+```
 
 ### 3.4 VDE Mapping Parity
 
-Applies the exact same `VdeState` clamp bounds ($[0, z_{\max,\text{vde}}]$ vertical approach, $\pm 0.100\text{ m}$ lateral sway, $\pm 0.087\text{ rad}$ roll/pitch, $\pm 0.174\text{ rad}$ yaw) used live in `dynamics_engine_main.cpp`.
+`ReplayPlayer::snapshot()` applies the exact same `VdeState` clamp bounds (`[0, z_max]` vertical approach, `+/- 0.100 m` lateral sway, `+/- 0.087 rad` roll/pitch, `+/- 0.174 rad` yaw) used live in `dynamics_engine_main.cpp`.
 
 ---
 

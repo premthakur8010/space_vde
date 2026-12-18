@@ -22,11 +22,11 @@ timestamp_s,cycle_count,chaser_pos_x_m,chaser_pos_y_m,chaser_pos_z_m,chaser_quat
 | `5`–`8` | `chaser_quat_{w,x,y,z}` | `double` (`8` dec) | unitless | Chaser attitude quaternion (scalar-first `w, x, y, z`). |
 | `9`–`11` | `target_pos_{x,y,z}_m` | `double` (`6` dec) | `m` | Target 3D position (`X` starts at `0.650000`). |
 | `12`–`15` | `target_quat_{w,x,y,z}` | `double` (`8` dec) | unitless | Target attitude quaternion (scalar-first `w, x, y, z`). |
-| `16`–`18` | `rel_pos_{x,y,z}_m` | `double` (`6` dec) | `m` | Relative separation ($\vec{r}_{\text{chaser}} - \vec{r}_{\text{target}}$; `-0.550` start, `0.000` contact plane). |
-| `19`–`21` | `rel_vel_{x,y,z}_mps` | `double` (`6` dec) | `m/s` | Relative closing velocity ($\vec{v}_{\text{chaser}} - \vec{v}_{\text{target}}$). |
-| `22` | `rel_yaw_deg` | `double` (`4` dec) | `deg` | Relative Yaw ($\psi$, $Z$ axis) computed from $q_{\text{rel}}$. |
-| `23` | `rel_pitch_deg` | `double` (`4` dec) | `deg` | Relative Pitch ($\theta$, $Y$ axis). |
-| `24` | `rel_roll_deg` | `double` (`4` dec) | `deg` | Relative Roll ($\phi$, $X$ axis). |
+| `16`–`18` | `rel_pos_{x,y,z}_m` | `double` (`6` dec) | `m` | Relative separation (`r_chaser - r_target`; `-0.550` start, `0.000` contact plane). |
+| `19`–`21` | `rel_vel_{x,y,z}_mps` | `double` (`6` dec) | `m/s` | Relative closing velocity (`v_chaser - v_target`). |
+| `22` | `rel_yaw_deg` | `double` (`4` dec) | `deg` | Relative Yaw (`Z` axis) computed from `q_rel`. |
+| `23` | `rel_pitch_deg` | `double` (`4` dec) | `deg` | Relative Pitch (`Y` axis). |
+| `24` | `rel_roll_deg` | `double` (`4` dec) | `deg` | Relative Roll (`X` axis). |
 | `25` | `wall_time_s` | `double` (`6` dec) | `s` | Real-world `steady_clock` seconds elapsed since run start/reset. |
 | `26` | `cycle_period_us` | `double` (`1` dec) | `us` | Measured wall period between cycle starts (`0.0` on cycle 1; target `1000.0`). |
 | `27` | `cycle_overrun` | `int` (`0`/`1`) | flag | `1` if `cycle_period_us > 1100.0 us` (`> 10%` overrun), else `0`. |

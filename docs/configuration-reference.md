@@ -20,7 +20,7 @@ Tag matching is case-insensitive (`<!-- ... -->` comments stripped); directory a
 
 | Tag Path | Type | Units | Default (`chaser`) | Default (`target`) | Validation & Runtime Effect |
 |---|---|---|---|---|---|
-| `<masskg>` | `double` | `kg` | `50.0` | `100.0` | **Must be $> 0$**. $\le 0$ returns `INVALID_MASS`. Controls $\vec{a} = \vec{F} / m$. |
+| `<masskg>` | `double` | `kg` | `50.0` | `100.0` | **Must be > 0.0**. `<= 0.0` returns `INVALID_MASS`. Controls translational acceleration `a = F / m`. |
 | `<inertia><ixx>,<iyy>,<izz>` | `double` | `kg*m^2` | `5.0, 5.0, 10.0` | `10.0, 10.0, 20.0` | Diagonal inertia tensor entries (`m[0], m[4], m[8]`). |
 | `<initialposition><x>,<y>,<z>` | `double` | `mm` | `100.0, 0.0, 0.0` | `650.0, 0.0, 0.0` | Converted `* 1e-3` to SI meters (`550 mm` initial separation). |
 | `<initialvelocity><vx>,<vy>,<vz>` | `double` | `m/s` | `0.05, 0.0, 0.0` | `0.0, 0.0, 0.0` | Initial velocity (`+0.05 m/s` closes `550 mm` in `11.0 s`). |
