@@ -19,7 +19,11 @@ Separating them gives three practical benefits:
 
 ## 2. Single Source of Truth (Shared Header Design)
 
-Instead of keeping separate copies of the structs and UDP packets in the physics engine and UI, every shared type is defined once in `Types.hpp` and packed for UDP in `Protocol.hpp`. Because `vde_sim` (`Client.hpp`) includes those headers directly, both programs automatically agree on units, field order, and binary packet sizes without manual syncing.
+Instead of keeping separate copies of data structures and UDP packets in the physics engine and UI, every shared type is defined **once** inside `space_vde/` and compiled directly into both executables. This eliminates silent field-order mismatches, duplicate struct maintenance, or unit drift across process boundaries:
+
+- **`Types.hpp` (Canonical Physics Types):** Defines all core SI-unit structures (`Vector3`, `EulerAngles`, `Matrix3`, `Quaternion`, `Pose`, `ForceTorque`, `RelativeState`, `VdeState`, `SpacecraftState`) and `ErrorCode` values once.
+- **`Protocol.hpp` (Binary Wire Contracts):** Includes `Types.hpp` directly to define `#pragma pack(push, 1)` little-endian UDP datagrams (`RunConfigPacket`, `StatePacket`, `HardwareCommandPacket`, `HardwareTelemetryPacket`) and verifies exact byte sizes at compile time with `static_assert`.
+- **`MathUtils.hpp` & `Client.hpp` (UI Reuse):** `vde_sim` (`Client.hpp`) directly includes `Protocol.hpp` and `MathUtils.hpp` (`quatToEuler`, `eulerToQuat`), ensuring live UDP telemetry and offline CSV replay share the exact same types, packet layout, and rotation conversions.
 
 ![Single Source of Truth - Header Chain](./images/single-source-of-truth.jpg)
 
