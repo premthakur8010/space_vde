@@ -102,7 +102,11 @@ Euler's rigid-body rotational equation in the principal body frame accounts for 
 Expanding into individual `X, Y, Z` scalar axes gives angular accelerations `alpha_x, alpha_y, alpha_z`, which integrate directly into the new angular velocity `omega(t + dt)`:
 
 ```math
-\alpha_x = \frac{\tau_x - (I_{zz} - I_{yy})\,\omega_y\,\omega_z}{I_{xx}}, \qquad \alpha_y = \frac{\tau_y - (I_{xx} - I_{zz})\,\omega_z\,\omega_x}{I_{yy}}, \qquad \alpha_z = \frac{\tau_z - (I_{yy} - I_{xx})\,\omega_x\,\omega_y}{I_{zz}}
+\begin{aligned}
+\alpha_x &= \frac{\tau_x - (I_{zz} - I_{yy})\,\omega_y\,\omega_z}{I_{xx}} \\
+\alpha_y &= \frac{\tau_y - (I_{xx} - I_{zz})\,\omega_z\,\omega_x}{I_{yy}} \\
+\alpha_z &= \frac{\tau_z - (I_{yy} - I_{xx})\,\omega_x\,\omega_y}{I_{zz}}
+\end{aligned}
 ```
 
 ```math

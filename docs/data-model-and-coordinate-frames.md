@@ -78,8 +78,6 @@ All dynamics equations, relative state vectors, and HIL packets use one consiste
   - `r_rel = r_chaser - r_target` starts at `-0.550 m` (`550 mm` gap) and reaches `0.000 m` at docking contact. Positive `r_rel,x > 0` represents contact compression.
   - The UI Spacecraft View renders the Target centered at the origin `(0, 0, 0)` and positions the Chaser using `r_rel`.
 
-*(An earlier intermediate 4-matrix `FrameTransformation` layer was retired because direct simulation-frame propagation plus VDE hardware mapping proved cleaner and eliminated redundant matrix passes.)*
-
 ---
 
 ### 3.2 Physical VDE Testbed Frame (`B_sp -> P_sp`)
@@ -102,7 +100,11 @@ r_{\mathrm{chaser},x}, & r_{\mathrm{target},x} > 0 \\
 ```
 
 ```math
-x_{\mathrm{vde}} = \mathrm{clamp}(r_{\mathrm{rel},y},\, -0.100,\, +0.100)\ \mathrm{m}, \quad y_{\mathrm{vde}} = \mathrm{clamp}(r_{\mathrm{rel},z},\, -0.100,\, +0.100)\ \mathrm{m}, \quad z_{\mathrm{vde}} = \mathrm{clamp}(z_{\mathrm{raw,vde}},\, 0.0,\, z_{\max,\mathrm{vde}})\ \mathrm{m}
+\begin{aligned}
+x_{\mathrm{vde}} &= \mathrm{clamp}(r_{\mathrm{rel},y},\, -0.100,\, +0.100)\ \mathrm{m} \\
+y_{\mathrm{vde}} &= \mathrm{clamp}(r_{\mathrm{rel},z},\, -0.100,\, +0.100)\ \mathrm{m} \\
+z_{\mathrm{vde}} &= \mathrm{clamp}(z_{\mathrm{raw,vde}},\, 0.0,\, z_{\max,\mathrm{vde}})\ \mathrm{m}
+\end{aligned}
 ```
 
 ```math
