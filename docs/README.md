@@ -14,6 +14,7 @@ The system consists of a deterministic `1000 Hz` 6-DOF Dynamics Engine (`physics
 | **[system-overview.md](./system-overview.md)** | Decoupled process architecture, Single Source of Truth headers (`Types.hpp` -> `Protocol.hpp` -> `Client.hpp`), loop rates, and runtime dataflow. |
 | **[data-model-and-coordinate-frames.md](./data-model-and-coordinate-frames.md)** | Canonical `Types.hpp` structs, SI vs. XML units, Chaser/Target/Relative docking frames, VDE `B_sp -> P_sp` workspace mapping, and rotation rules. |
 | **[dynamics-engine.md](./dynamics-engine.md)** | `1000 Hz` physics loop call tree, Newton-Euler & Symplectic Euler equations with C++ code, quaternion kinematics, HIL pose blending, contact gating, and `1 ms` timing. |
+| **[ui-visualizer.md](./ui-visualizer.md)** | `120 Hz` OpenGL 4.5 + Dear ImGui/ImPlot UI architecture: startup & frame pacing, `AppState` command queue, 4x MSAA rendering pipeline, `DockLayout`, scrolling plots, and modal dialogs. |
 | **[network-communication.md](./network-communication.md)** | UDP ports (`5001`, `5002`, `5005`, `5006`), binary packet contracts (`RunConfigPacket`, `StatePacket`, `HardwareCommandPacket`, `HardwareTelemetryPacket`), and lab hardware integration. |
 | **[telemetry-and-logging.md](./telemetry-and-logging.md)** | Diagnostic log (`simulation.log`), asynchronous off-thread CSV logger (`CsvLogger`), loop-timing metrics, and `STORE RUN` archiving. |
 | **[error-codes.md](./error-codes.md)** | `ErrorCode` (`Types.hpp`), `DefaultFileStatus` (`DefaultConfig.hpp`), and UI socket status codes (`Client.hpp`). |
